@@ -49,6 +49,9 @@ t('with REVIEWS_SITEMAP_TTL_MS the list is reused until it runs out', async () =
         clock += 9 * 60 * 1000;
         assert.strictEqual(await h.svc.publicEntities(), first, 'reused inside ten minutes');
         clock += 2 * 60 * 1000;
-        assert.strictEqual((await h.svc.publicEntities()).length, 2, 'rebuilt after');
+        // Past its time (12-05): the last list is answered at once while one rebuild runs, and the next read has it.
+        assert.strictEqual(await h.svc.publicEntities(), first, 'expired: the last list is answered without waiting');
+        await new Promise((r) => setTimeout(r, 200));
+        assert.strictEqual((await h.svc.publicEntities()).length, 2, 'rebuilt behind it');
     } finally { await h.stop(); }
 });
