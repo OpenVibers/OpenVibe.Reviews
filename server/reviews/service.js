@@ -2033,6 +2033,9 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
         async publicEntities() {
             const ttl = Number(config.sitemapTtlMs) || 0;
             if (publicList.value && now() - publicList.at < ttl) return publicList.value;
+            // Past its time the last list is still answered at once while one rebuild runs (12-05: every expiry made
+            // the sitemap wait 8.3 s for ~7,000 decisions). Only the first build after a start is waited for.
+            const stale = ttl > 0 ? publicList.value : null;
             if (!publicList.building) {
                 publicList.building = (async () => {
                     const rows = await db.prepare("SELECT * FROM review_entities WHERE state = 'active' ORDER BY id").all();
@@ -2044,7 +2047,9 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
                     publicList.at = now();
                     return out;
                 })().finally(() => { publicList.building = null; });
+                if (stale) publicList.building.catch(() => {});
             }
+            if (stale) return stale;
             return await publicList.building;
         },
 
