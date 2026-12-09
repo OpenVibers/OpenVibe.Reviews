@@ -4,7 +4,8 @@
 .rv-ew-row { display: grid; gap: 4px; }
 .rv-ew-row label { font-weight: 700; font-size: .9rem; }
 .rv-ew-row input, .rv-ew-row select { font: inherit; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border-light, #2c3d5c); background: var(--bg-secondary, #0f1729); color: var(--text-primary, #e6edf7); }
-.rv-ew-form button { font: inherit; font-weight: 700; padding: 9px 16px; border-radius: 10px; border: 0; background: var(--accent-strong, #2563eb); color: var(--on-accent-strong, #fff); cursor: pointer; }
+/* Only the submit: Shared's own select (ov-forms) draws its trigger as a button, which was painted like Search (UI note #59). */
+.rv-ew-form button[type="submit"] { font: inherit; font-weight: 700; padding: 9px 16px; border-radius: 10px; border: 0; background: var(--accent-strong, #2563eb); color: var(--on-accent-strong, #fff); cursor: pointer; }
 .rv-ew-kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 14px; }
 .rv-ew-kind { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border-light, #2c3d5c); text-decoration: none; color: inherit; font-size: .9rem; }
 .rv-ew-kind.on { border-color: var(--accent, #3b82f6); font-weight: 700; }
