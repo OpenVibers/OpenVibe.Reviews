@@ -114,7 +114,7 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
                                    FROM review_member_reviews WHERE entity_id = ? AND status = 'published'`),
         memberReview: db.prepare('SELECT * FROM review_member_reviews WHERE id = ?'),
         memberReviewBy: db.prepare('SELECT * FROM review_member_reviews WHERE entity_id = ? AND author = ?'),
-        memberReviewsByAuthor: db.prepare(`SELECT r.id, r.rating, r.title, r.status, r.created_at, r.updated_at, e.slug, e.name, e.kind
+        memberReviewsByAuthor: db.prepare(`SELECT r.id, r.rating, r.title, r.status, r.removed_by, r.created_at, r.updated_at, e.slug, e.name, e.kind
                                            FROM review_member_reviews r JOIN review_entities e ON e.id = r.entity_id
                                            WHERE r.author = ? ORDER BY r.updated_at DESC LIMIT ?`),
         insertMemberReview: db.prepare(`INSERT INTO review_member_reviews (id, entity_id, author, author_name, rating, title, body, relation, created_at, updated_at)
@@ -1433,7 +1433,9 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
         /** The reviews the signed-in person wrote here, newest change first (UI note #263: My reviews). Removed ones say so. */
         async myMemberReviews(actor, { limit = 200 } = {}) {
             if (!actor || !actor.subject) return [];
-            return (await q.memberReviewsByAuthor.all(actor.subject, limit)).map((r) => ({
+            // A review its author deleted is gone from their list (Codex 12-09: it stayed, labelled "removed by an editor");
+            // one an editor removed stays, and says so.
+            return (await q.memberReviewsByAuthor.all(actor.subject, limit)).filter((r) => !(r.status === 'removed' && r.removed_by === actor.subject)).map((r) => ({
                 id: r.id, rating: Number(r.rating), title: r.title, removed: r.status === 'removed',
                 at: Number(r.updated_at) || Number(r.created_at), entity: { slug: r.slug, name: r.name, kind: r.kind },
             }));
