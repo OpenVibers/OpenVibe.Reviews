@@ -177,6 +177,12 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
     });
     // ── Members' reviews ─────────────────────────────────────
     // /review: name what you want to review (found, or added by you), then write about it on its page.
+    router.get('/mine', wrap(async (req, res) => {
+        if (!req.actor.subject) return needSignIn(req, res, 'Sign in with your OpenVibe account to see the reviews you wrote.');
+        send(req, res, 200, views.myReviewsPage({ list: await svc.myMemberReviews(req.actor) }), {
+            title: 'My reviews', robots: 'noindex, nofollow', active: 'mine',
+        });
+    }));
     router.get('/review', (req, res) => {
         const kind = svc.MEMBER_KINDS.includes(String(req.query.kind)) ? String(req.query.kind) : 'employer';
         send(req, res, 200, views.reviewStartPage({ values: { kind, name: String(req.query.name || '').slice(0, 200) }, kinds: svc.MEMBER_KINDS, local: [...svc.LOCAL_KINDS], actor: req.actor }), {
