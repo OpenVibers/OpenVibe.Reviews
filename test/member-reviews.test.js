@@ -38,7 +38,9 @@ t('a member adds an employer, reviews it, rewrites it; others see it; the number
         // 12-08 (the owner's screenshot): the rating is stars to tap (the radio kept for the keyboard), and the form is not
         // capped narrower than the page.
         const form = await req(h, 'GET', '/e/acme-corp', { cookie: ana });
-        assert.match(form.text, /<label><input type="radio" name="rating" value="5" required><span class="rv-rate-chip"><span class="rv-rate-stars" aria-hidden="true">\u2605{5}<\/span> 5 stars<\/span><\/label>/);
+        assert.match(form.text, /<label><input type="radio" name="rating" value="5" required><span class="rv-rate-chip"><b>5<\/b><span class="rv-rate-stars" aria-hidden="true">\u2605<\/span><span class="rv-sr"> stars<\/span><\/span><\/label>/);
+        // UI note #264 (12-08): five compact choices in one row on a 320 px phone.
+        assert.match(require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'css', 'reviews.css'), 'utf8'), /\.rv-rate \{[^}]*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/);
         const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'css', 'reviews.css'), 'utf8');
         assert.ok(!/\.rv-mr-write \{[^}]*max-width/.test(css), 'the review form runs the page width');
         assert.match(css, /\.rv-rate input:checked \+ \.rv-rate-chip/);
