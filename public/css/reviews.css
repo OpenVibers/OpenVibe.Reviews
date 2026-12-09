@@ -116,10 +116,18 @@ code { overflow-wrap: anywhere; }
 .rv-mr header { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .rv-mr .rv-muted { margin: 4px 0 8px; font-size: .85rem; }
 .rv-mr-body p { margin: 0 0 8px; overflow-wrap: anywhere; }
-.rv-mr-write { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rv-line); max-width: 720px; }
+.rv-mr-write { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rv-line); }
+.rv-mr-write textarea { max-width: 100%; }
 .rv-rate { border: 0; padding: 0; margin: 10px 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .rv-rate legend { padding: 0; margin-bottom: 4px; }
-.rv-rate label { display: inline-flex; gap: 4px; align-items: center; margin: 0; }
+.rv-rate label { position: relative; display: inline-flex; margin: 0; cursor: pointer; }
+/* Stars to tap (12-08: five plain radio buttons): the radio stays for the keyboard and screen readers, drawn as a chip. */
+.rv-rate input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.rv-rate-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--rv-line); font-weight: 600; transition: border-color .15s, background .15s; }
+.rv-rate-stars { color: #f5b301; letter-spacing: 1px; }
+.rv-rate label:hover .rv-rate-chip { border-color: var(--accent, #3b82f6); }
+.rv-rate input:checked + .rv-rate-chip { border-color: var(--accent, #3b82f6); background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent); }
+.rv-rate input:focus-visible + .rv-rate-chip { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
 .rv-form textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; }
 .rv-link-button { background: none; border: 0; padding: 0; color: var(--rv-accent); font-weight: 500; cursor: pointer; text-decoration: underline; }
 .rv-elsewhere, .rv-kind-list, .rv-recent { list-style: none; margin: 0; padding: 0; }

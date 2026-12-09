@@ -35,6 +35,14 @@ t('a member adds an employer, reviews it, rewrites it; others see it; the number
         const atx = await req(h, 'POST', '/review', { cookie: ana, form: { kind: 'restaurant', name: "Joe's Pizza", place: 'Austin, TX' } });
         assert.notStrictEqual(nyc.headers.get('location'), atx.headers.get('location'));
 
+        // 12-08 (the owner's screenshot): the rating is stars to tap (the radio kept for the keyboard), and the form is not
+        // capped narrower than the page.
+        const form = await req(h, 'GET', '/e/acme-corp', { cookie: ana });
+        assert.match(form.text, /<label><input type="radio" name="rating" value="5" required><span class="rv-rate-chip"><span class="rv-rate-stars" aria-hidden="true">\u2605{5}<\/span> 5 stars<\/span><\/label>/);
+        const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'css', 'reviews.css'), 'utf8');
+        assert.ok(!/\.rv-mr-write \{[^}]*max-width/.test(css), 'the review form runs the page width');
+        assert.match(css, /\.rv-rate input:checked \+ \.rv-rate-chip/);
+
         // Reviews: validation, then posted; one per person, rewritten in place.
         assert.strictEqual((await req(h, 'POST', '/e/acme-corp/reviews', { cookie: ana, form: { rating: '6', title: 'x', body: BODY } })).status, 422);
         assert.strictEqual((await req(h, 'POST', '/e/acme-corp/reviews', { cookie: ana, form: { rating: '4', title: 'Fine', body: 'too short' } })).status, 422);
