@@ -114,6 +114,9 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
                                    FROM review_member_reviews WHERE entity_id = ? AND status = 'published'`),
         memberReview: db.prepare('SELECT * FROM review_member_reviews WHERE id = ?'),
         memberReviewBy: db.prepare('SELECT * FROM review_member_reviews WHERE entity_id = ? AND author = ?'),
+        memberReviewsByAuthor: db.prepare(`SELECT r.id, r.rating, r.title, r.status, r.created_at, r.updated_at, e.slug, e.name, e.kind
+                                           FROM review_member_reviews r JOIN review_entities e ON e.id = r.entity_id
+                                           WHERE r.author = ? ORDER BY r.updated_at DESC LIMIT ?`),
         insertMemberReview: db.prepare(`INSERT INTO review_member_reviews (id, entity_id, author, author_name, rating, title, body, relation, created_at, updated_at)
                                         VALUES (@id, @entity_id, @author, @author_name, @rating, @title, @body, @relation, @now, @now)`),
         updateMemberReview: db.prepare(`UPDATE review_member_reviews SET rating = @rating, title = @title, body = @body, relation = @relation, author_name = @author_name,
@@ -1426,6 +1429,15 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
 
         // Members' reviews ---------------------------------------------------------------------
         MEMBER_KINDS, LOCAL_KINDS,
+
+        /** The reviews the signed-in person wrote here, newest change first (UI note #263: My reviews). Removed ones say so. */
+        async myMemberReviews(actor, { limit = 200 } = {}) {
+            if (!actor || !actor.subject) return [];
+            return (await q.memberReviewsByAuthor.all(actor.subject, limit)).map((r) => ({
+                id: r.id, rating: Number(r.rating), title: r.title, removed: r.status === 'removed',
+                at: Number(r.updated_at) || Number(r.created_at), entity: { slug: r.slug, name: r.name, kind: r.kind },
+            }));
+        },
 
         /** Reviews by OpenVibe members of an entity (merged ones included): their numbers, the newest first, the viewer's own. */
         async memberReviews(e, actor, { limit = 50 } = {}) {

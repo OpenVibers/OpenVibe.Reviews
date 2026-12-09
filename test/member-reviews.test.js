@@ -53,6 +53,15 @@ t('a member adds an employer, reviews it, rewrites it; others see it; the number
         await req(h, 'POST', '/e/acme-corp/reviews', { cookie: ben, form: { rating: '2', title: 'Burned out', body: 'Constant overtime, and the on-call rota was anything but fair to the night team.' } });
         await req(h, 'POST', '/e/acme-corp/reviews', { cookie: ana, form: { rating: '5', title: 'Solid place to work', body: BODY, relation: 'Former employee' } });
 
+        // UI note #263 (12-08): My reviews lists what you wrote (your rewrite, once), beside Write a review in the menu.
+        const myList = await req(h, 'GET', '/mine', { cookie: ana });
+        assert.strictEqual(myList.status, 200, myList.text.slice(0, 200));
+        assert.ok(myList.text.includes('<h1>My reviews</h1>') && myList.text.includes('href="/e/acme-corp#write"'), 'the review, linked to rewrite it');
+        assert.strictEqual((myList.text.match(/class="rv-mine-row"/g) || []).length, 1, 'one review per place');
+        assert.ok(myList.text.includes('aria-label="5 of 5 stars"') && !myList.text.includes('Burned out'), 'only ana\'s, as rewritten');
+        assert.ok(/"label":"My reviews","href":"\/mine"|href="\/mine"/.test(myList.text), 'in the site menu');
+        assert.strictEqual((await req(h, 'GET', '/mine')).status, 401, 'signed out: sign in first');
+
         const page = await req(h, 'GET', '/e/acme-corp');
         assert.strictEqual(page.status, 200);
         assert.match(page.text, /Reviews from OpenVibe members \(2\)/);

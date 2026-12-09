@@ -129,6 +129,12 @@ code { overflow-wrap: anywhere; }
 .rv-rate label:hover .rv-rate-chip { border-color: var(--accent, #3b82f6); }
 .rv-rate input:checked + .rv-rate-chip { border-color: var(--accent, #3b82f6); background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent); }
 .rv-rate input:focus-visible + .rv-rate-chip { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+/* My reviews (/mine). */
+.rv-mine { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.rv-mine-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 12px; border: 1px solid var(--rv-line); border-radius: 12px; }
+.rv-mine-rate { color: #f5b301; letter-spacing: 1px; }
+.rv-mine-title { min-width: 0; overflow-wrap: anywhere; }
+.rv-mine-row time { color: var(--rv-muted, #8b98ad); font-size: .85em; }
 .rv-form textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; }
 .rv-link-button { background: none; border: 0; padding: 0; color: var(--rv-accent); font-weight: 500; cursor: pointer; text-decoration: underline; }
 .rv-elsewhere, .rv-kind-list, .rv-recent { list-style: none; margin: 0; padding: 0; }

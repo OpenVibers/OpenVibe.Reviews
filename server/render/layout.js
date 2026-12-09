@@ -41,6 +41,7 @@ function setRelease(id) { if (id) RELEASE = String(id); }
 const LINKS = [
     { label: 'Reviews', href: '/', key: 'home' },
     { label: 'Write a review', href: '/review', key: 'review' },
+    { label: 'My reviews', href: '/mine', key: 'mine' },
     { label: 'Every review site', href: '/everywhere', key: 'everywhere' },
     { label: 'How it works', href: '/about', key: 'about' },
 ];
