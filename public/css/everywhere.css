@@ -1,5 +1,6 @@
 /* OpenVibe.Reviews — /everywhere only (every review site's own search), so reviews.css stays inside its budget. */
-.rv-ew-form { display: grid; gap: 10px; max-width: 640px; margin: 14px 0 18px; }
+.rv-ew-form { display: grid; gap: 10px; margin: 14px 0 18px; }
+@media (min-width: 760px) { .rv-ew-form { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; } }
 .rv-ew-row { display: grid; gap: 4px; }
 .rv-ew-row label { font-weight: 700; font-size: .9rem; }
 .rv-ew-row input, .rv-ew-row select { font: inherit; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border-light, #2c3d5c); background: var(--bg-secondary, #0f1729); color: var(--text-primary, #e6edf7); }

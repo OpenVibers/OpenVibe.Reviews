@@ -248,7 +248,7 @@ ${st.count ? html`<div class="rv-mr-summary"><p><span class="rv-big">${String(st
 <div id="write" class="rv-mr-write">${actor && actor.subject ? html`<h3>${mine ? 'Your review' : `Review ${entity.name}`}</h3>
 ${error ? notice('error', error) : ''}
 <form method="post" action="${epath(entity)}/reviews" class="rv-form">
-<fieldset class="rv-rate"><legend>Your rating</legend>${[1, 2, 3, 4, 5].map((k) => html`<label><input type="radio" name="rating" value="${String(k)}" required${String(v.rating) === String(k) ? raw(' checked') : ''}> ${String(k)} star${k === 1 ? '' : 's'}</label>`)}</fieldset>
+<fieldset class="rv-rate"><legend>Your rating</legend>${[1, 2, 3, 4, 5].map((k) => html`<label><input type="radio" name="rating" value="${String(k)}" required${String(v.rating) === String(k) ? raw(' checked') : ''}><span class="rv-rate-chip"><span class="rv-rate-stars" aria-hidden="true">${'★'.repeat(k)}</span> ${String(k)} star${k === 1 ? '' : 's'}</span></label>`)}</fieldset>
 ${rels.length ? html`<label>How you know it <select name="relation"><option value="">Prefer not to say</option>${rels.map((x) => html`<option${v.relation === x ? raw(' selected') : ''}>${x}</option>`)}</select></label>` : ''}
 <label>Title <input type="text" name="title" maxlength="120" required value="${v.title || ''}" placeholder="One line about it"></label>
 <label>Your review <textarea name="body" rows="6" minlength="30" maxlength="5000" required placeholder="What was it like? What happened?">${v.body || ''}</textarea></label>
