@@ -172,7 +172,7 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
         const kind = ew.KINDS.includes(String(req.query.kind)) ? String(req.query.kind) : 'business';
         const near = ew.clean(req.query.near, 80);
         send(req, res, 200, views.everywherePage({ q, kind, near, links: ew.linksFor(q, { kind, near }), KINDS: ew.KINDS, KIND_TEXT: ew.KIND_TEXT }), {
-            title: q ? `“${q}” on every review site` : 'Every review site, one search', robots: q ? 'noindex, follow' : 'index, follow', cache: 'public', active: 'everywhere', localStyles: ['css/everywhere.css'],
+            title: q ? `“${q}” on every review site` : 'Every review site, one search', robots: q ? 'noindex, follow' : 'index, follow', cache: 'public', active: 'everywhere', localStyles: ['css/everywhere.css'], noSearch: true,
         });
     });
     // ── Members' reviews ─────────────────────────────────────

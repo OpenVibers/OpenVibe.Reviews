@@ -38,6 +38,10 @@ t('/everywhere: the sites in new tabs, the kinds, not indexed with a query; link
         assert.ok(r.text.includes('/everywhere?q=Comcast&amp;kind=hosting'), 'the other kinds keep the name');
         const blank = await req(h, 'GET', '/everywhere');
         assert.ok(blank.status === 200 && !blank.text.includes('glassdoor.com') && blank.text.includes('Every review site, one search'));
+        // UI note #59 (12-08): one search on this page (no header box beside it), and the name keeps its own prompt.
+        assert.ok(!blank.text.includes('<form class="rv-search"'), 'no second search box in the header');
+        assert.ok(blank.text.includes('<input id="ew-q" name="q" type="search" data-ov-trending="off"'), 'no rotating sample name');
+        assert.ok((await req(h, 'GET', '/')).text.includes('<form class="rv-search"'), 'other pages keep the header search');
         const home = await req(h, 'GET', '/');
         assert.ok(home.text.includes('href="/everywhere"'));
     } finally { await h.stop(); }
