@@ -90,6 +90,10 @@ t('a member adds an employer, reviews it, rewrites it; others see it; the number
         assert.strictEqual((await req(h, 'POST', `/e/acme-corp/reviews/${benId}/remove`, { cookie: cookieFor(editorToken()), form: { reason: 'Not about this employer' } })).status, 303);
         const audit = await h.db.prepare("SELECT detail FROM review_audit WHERE action = 'member_review.removed' ORDER BY id DESC LIMIT 1").get();
         assert.match(audit.detail, /Not about this employer/);
+        // Codex 12-09: My reviews leaves out what you deleted yourself, and keeps what an editor removed, saying so.
+        assert.ok(!(await req(h, 'GET', '/mine', { cookie: ana })).text.includes('class="rv-mine-row"'), 'ana deleted hers: not listed');
+        const bens = await req(h, 'GET', '/mine', { cookie: ben });
+        assert.ok(bens.text.includes('class="rv-mine-row"') && bens.text.includes('removed by an editor'), 'ben\'s, removed by an editor, says so');
 
         // Lists: /k/employer and the home's latest reviews; Search gets the members' line.
         await req(h, 'POST', '/e/acme-corp/reviews', { cookie: ana, form: { rating: '4', title: 'Back, and still good', body: BODY } });
