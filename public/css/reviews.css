@@ -118,12 +118,13 @@ code { overflow-wrap: anywhere; }
 .rv-mr-body p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .rv-mr-write { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rv-line); }
 .rv-mr-write textarea { max-width: 100%; }
-.rv-rate { border: 0; padding: 0; margin: 10px 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+/* Five compact choices in one row (UI note #264, 12-08: each repeated its stars, so a 320 px phone needed four rows). */
+.rv-rate { border: 0; padding: 0; margin: 10px 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; max-width: 380px; }
 .rv-rate legend { padding: 0; margin-bottom: 4px; }
-.rv-rate label { position: relative; display: inline-flex; margin: 0; cursor: pointer; }
+.rv-rate label { position: relative; display: block; margin: 0; cursor: pointer; }
 /* Stars to tap (12-08: five plain radio buttons): the radio stays for the keyboard and screen readers, drawn as a chip. */
 .rv-rate input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.rv-rate-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--rv-line); font-weight: 600; transition: border-color .15s, background .15s; }
+.rv-rate-chip { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--rv-line); font-weight: 600; transition: border-color .15s, background .15s; }
 .rv-rate-stars { color: #f5b301; letter-spacing: 1px; }
 .rv-rate label:hover .rv-rate-chip { border-color: var(--accent, #3b82f6); }
 .rv-rate input:checked + .rv-rate-chip { border-color: var(--accent, #3b82f6); background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent); }
