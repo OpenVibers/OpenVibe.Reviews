@@ -40,6 +40,9 @@ textarea { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monosp
 .rv-form label { display: block; margin: 10px 0; }
 .rv-form label > input[type=text], .rv-form label > input[type=url], .rv-form label > input[type=search], .rv-form label > select { display: block; width: 100%; margin-top: 4px; }
 .rv-form .rv-check { display: block; }
+/* A finger's targets (12-09, UI note #429, Codex's 360 px walk: the review form's How you know it, Title and Post review
+   measured 39, 41 and 38 px tall). */
+@media (pointer: coarse) { .rv-form :is(input[type=text], input[type=url], input[type=search], select, button) { min-height: 44px; box-sizing: border-box; } }
 .rv-inline { display: inline; }
 fieldset { border: 1px solid var(--rv-line); border-radius: 6px; margin: 12px 0; }
 .ov-breadcrumbs ol { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; padding: 0; margin: 0 0 8px; font-size: 14px; }
