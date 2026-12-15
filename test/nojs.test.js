@@ -115,7 +115,11 @@ t('every public page reads without JavaScript; sitemaps, feeds and robots follow
         const idx = await req(h, 'GET', '/sitemap.xml');
         assert.match(idx.text, /sitemaps\/entities-1\.xml/);
         assertSitemapLastmods(idx.text, 'sitemap');
-        assertSitemapLastmods((await req(h, 'GET', '/sitemaps/pages.xml')).text);
+        const ownPages = (await req(h, 'GET', '/sitemaps/pages.xml')).text;
+        assertSitemapLastmods(ownPages);
+        // 12-15: Updates, Everywhere and each kind page with something in it are listed, each under its own address.
+        for (const p of ['/updates', '/everywhere', '/k/game']) assert.ok(ownPages.includes(`/${p.slice(1)}</loc>`), `${p} in the pages sitemap`);
+        assert.ok(!ownPages.includes('/k/landlord</loc>'), 'not a kind with nothing in it');
         const atom = await req(h, 'GET', '/feed.atom');
         assert.strictEqual(atom.status, 200);
         assert.match(atom.text, /Portal 2: summary/);
