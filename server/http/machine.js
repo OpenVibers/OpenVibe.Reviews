@@ -28,8 +28,8 @@ const ALL_SUMMARIES = 50000;
 const PUBLIC_PAGES = [
     { path: '/', sitemap: true, title: 'OpenVibe.Reviews home', text: 'Review signals from named sources resolved to entities, with provenance for every number; editor-reviewed summaries, members\' reviews, and every other review site in one search.' },
     { path: '/about', sitemap: true, title: 'How it works', text: 'Where the signals come from, how aggregates are computed, what a summary is and how corrections and editor review work.' },
-    { path: '/updates', title: 'What shipped on OpenVibe.Reviews', text: 'The shared changelog for OpenVibe.Reviews, newest first.' },
-    { path: '/everywhere', title: 'Every review site, one search', text: 'Search an employer, restaurant or other entity across the other review sites OpenVibe.Reviews knows about, without retyping the name.' },
+    { path: '/updates', sitemap: true, title: 'What shipped on OpenVibe.Reviews', text: 'The shared changelog for OpenVibe.Reviews, newest first.' },
+    { path: '/everywhere', sitemap: true, title: 'Every review site, one search', text: 'Search an employer, restaurant or other entity across the other review sites OpenVibe.Reviews knows about, without retyping the name.' },
     { path: '/review', title: 'Write a review', text: 'Name what you want to review and write about it on its page; members\' reviews are separate from source signals.' },
     { path: '/e/:slug', title: 'One entity page', text: 'Every signal for one entity (an employer, restaurant, game, product or place), its provenance, member reviews, editor-reviewed summaries and where else to read about it; add .json for the same data as JSON.' },
     { path: '/k/:kind', title: 'Entities of one kind', text: 'Every entity of one kind, the most reviewed by members first.' },
@@ -75,6 +75,13 @@ function createMachine({ svc, config, releaseLastmod }) {
         const homeLastmod = updated.length ? new Date(Math.max(...updated)).toISOString() : releaseLastmod;
         const policy = { minWords: 0, requireSources: false };
         const entries = PUBLIC_PAGES.filter((p) => p.sitemap).map((p) => ({ loc: seo.canonicalUrl(origin, p.path), lastmod: p.path === '/' ? homeLastmod : releaseLastmod, decision: seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: seo.canonicalUrl(origin, p.path), wordCount: 0 }, { policy, now: Date.now() }) }));
+        // 12-15 (the owner: "anything not offered to search engines is offered"): each kind's page with something in it,
+        // as the page itself decides (index when it has entities), and /updates and /everywhere above.
+        for (const kind of svc.MEMBER_KINDS) {
+            const data = await svc.entitiesOfKind(kind, { limit: 1, offset: 0 }).catch(() => null);
+            const loc = seo.canonicalUrl(origin, `/k/${kind}`);
+            if (data && data.total) entries.push({ loc, lastmod: homeLastmod, decision: seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: loc, wordCount: 0 }, { policy, now: Date.now() }) });
+        }
         setCache(res).type('application/xml').send(seo.sitemap(entries).files[0]);
     });
     router.get('/sitemaps/entities-:n.xml', async (req, res) => {
