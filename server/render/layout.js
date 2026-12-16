@@ -131,7 +131,7 @@ function renderPage(o) {
  * subjects' names), off where nothing fits (o.searchTrending === false), else the site's trending searches.
  */
 function searchTrending(o) {
-    const list = Array.isArray(o.searchExamples) ? [...new Set(o.searchExamples.map((x) => String(x || '').trim()).filter(Boolean))].slice(0, 12) : [];
+    const list = Array.isArray(o.searchExamples) ? [...new Set(o.searchExamples.map((x) => String(x || '').trim()).filter((x) => x && x.length <= 32))].slice(0, 12) : [];
     if (list.length >= 2) return ` data-ov-trending-items="${esc(JSON.stringify(list))}"`;
     return o.searchTrending === false ? ' data-ov-trending="off"' : '';
 }
