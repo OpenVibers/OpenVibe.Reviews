@@ -118,11 +118,22 @@ function renderPage(o) {
         // The site's name is in the navbar above; this row is the site's search, and says the name only where there is no
         // navbar (without JavaScript). A page that is a search of its own (/everywhere) leaves it out: two boxes side by side
         // looked interchangeable (UI note #59, 12-08).
-        header: `<header class="rv-bar"><noscript><a class="rv-brand" href="/">${SITE_NAME}</a></noscript>${o.noSearch ? '' : `<form class="rv-search" action="/search" method="get" role="search"><label for="rv-q" class="rv-sr">Search employers, landlords, restaurants and hosts</label><input id="rv-q" name="q" type="search" placeholder="An employer, landlord, restaurant or host" value="${esc(o.query || '')}"><button type="submit">Search</button></form>`}<noscript><span class="rv-account">${who}</span></noscript></header>`,
+        header: `<header class="rv-bar"><noscript><a class="rv-brand" href="/">${SITE_NAME}</a></noscript>${o.noSearch ? '' : `<form class="rv-search" action="/search" method="get" role="search"><label for="rv-q" class="rv-sr">Search employers, landlords, restaurants and hosts</label><input id="rv-q" name="q" type="search" placeholder="An employer, landlord, restaurant or host" value="${esc(o.query || '')}"${searchTrending(o)}><button type="submit">Search</button></form>`}<noscript><span class="rv-account">${who}</span></noscript></header>`,
         body: o.body,
         // The shipped list is a part a reader rarely needs: a fold on a phone, the section it was where there is room.
         shipped: o.path === '/' ? foldBlock({ id: 'shipped', head: `<h2 id="rv-shipped-h">Recently shipped on ${SITE_NAME}</h2>`, html: frame.shipped({ service: 'reviews', title: `Recently shipped on ${SITE_NAME}` }) }) : '',
     });
+}
+
+/**
+ * What the header's search box rotates (openvibe-shared ov-trending.js), so it fits the page (12-16, UI note #1270: the
+ * Landlords page suggested "Good Friends Restaurant" and Updates a date): a page's own examples (a kind page: its
+ * subjects' names), off where nothing fits (o.searchTrending === false), else the site's trending searches.
+ */
+function searchTrending(o) {
+    const list = Array.isArray(o.searchExamples) ? [...new Set(o.searchExamples.map((x) => String(x || '').trim()).filter(Boolean))].slice(0, 12) : [];
+    if (list.length >= 2) return ` data-ov-trending-items="${esc(JSON.stringify(list))}"`;
+    return o.searchTrending === false ? ' data-ov-trending="off"' : '';
 }
 
 module.exports = { renderPage, asset, assetVersion, setRelease, SITE_NAME, SITE_SUMMARY, DEFAULT_DESCRIPTION, NETWORK_URL };
