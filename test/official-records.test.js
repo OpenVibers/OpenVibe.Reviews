@@ -123,6 +123,9 @@ t('CFPB counts and NYC inspections land on entities, shown as official records, 
         assert.ok(firstLi > 0 && olderLi > firstLi, 'the newest inspection (grade A) comes first');
         assert.match(rp.text, /<span class="rv-tag rv-critical">Critical<\/span> Food contact surface not properly washed\./);
         assert.match(rp.text, /score 20/);
+        // The first score says which way is good, beside it (UI note #1366: it was several screens below on a phone).
+        assert.match(rp.text, /score \d+ <span class="rv-muted">\(lower is better; 0 to 13 earns an A\)<\/span>/);
+        assert.strictEqual((rp.text.match(/lower is better; 0 to 13/g) || []).length, 1, 'once, on the first score');
         assert.match(rp.text, /No violations were recorded at the time of this inspection\./);
 
         // Two restaurants of one chain in one borough stay two (their own address and inspections each).
