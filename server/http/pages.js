@@ -165,7 +165,7 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
         });
     }));
     // What shipped on OpenVibe.Reviews: the shared update log every OpenVibe site has.
-    router.get('/updates', (req, res) => send(req, res, 200, frame.updatesBody({ service: 'reviews', siteName: 'OpenVibe.Reviews' }) + `<script src="${ovServe.url('shipped.js')}" defer></script>`, { title: 'What shipped on OpenVibe.Reviews', robots: 'index, follow', cache: 'public', path: '/updates' }));
+    router.get('/updates', (req, res) => send(req, res, 200, frame.updatesBody({ service: 'reviews', siteName: 'OpenVibe.Reviews' }) + `<script src="${ovServe.url('shipped.js')}" defer></script>`, { title: 'What shipped on OpenVibe.Reviews', robots: 'index, follow', cache: 'public', path: '/updates', searchTrending: false }));
     router.get('/everywhere', (req, res) => {
         const ew = require('../reviews/everywhere');
         const q = ew.clean(req.query.q, 120);
@@ -264,6 +264,7 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
         const data = await svc.entitiesOfKind(kind, { limit: 60, offset: (page - 1) * 60 });
         send(req, res, 200, views.kindPage({ kind, page, ...data }), {
             title: views.KIND_PLURAL[kind], robots: data.total ? 'index, follow' : 'noindex, follow', cache: 'public', path: `/k/${kind}`,
+            searchExamples: (data.entities || []).map((x) => x.name),
         });
     }));
     router.get('/about', (req, res) => send(req, res, 200, views.aboutPage(), { title: 'How it works', robots: 'index, follow', cache: 'public', active: 'about' }));
