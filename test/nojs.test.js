@@ -124,7 +124,7 @@ t('every public page reads without JavaScript; sitemaps, feeds and robots follow
         assert.strictEqual(robots(page.text), 'index, follow');
         assert.strictEqual(page.headers.get('cache-control'), 'public, max-age=60, stale-while-revalidate=3600');
         const text = noScripts(page.text);
-        for (const needle of ['Portal 2', '50%</strong> recommend', 'Half of the sample recommends it', 'Steam · read', 'Steam', 'Computation', '/history', '/correct', 'Discussion']) assert.ok(text.includes(needle), needle);
+        for (const needle of ['Portal 2', '50%</strong> recommend', 'Half of the sample recommends it', 'Steam · read', 'Steam', 'How this score was worked out', '/history', '/correct', 'Discussion']) assert.ok(text.includes(needle), needle);
         assert.ok(jsonLd(page.text).some((x) => x['@type'] === 'Review'));
         sm = await req(h, 'GET', '/sitemaps/entities-1.xml');
         assert.ok(sm.text.includes(`http://reviews.test/e/${e.slug}`));
