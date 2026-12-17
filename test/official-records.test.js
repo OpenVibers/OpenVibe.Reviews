@@ -153,7 +153,7 @@ t('CFPB counts and NYC inspections land on entities, shown as official records, 
         const orgs = (await req(h, 'GET', '/k/organization')).text;
         assert.ok(orgs.indexOf('Equifax, Inc.') < orgs.indexOf('Capital One Financial Corporation'), 'more complaints first when nobody reviewed either');
         assert.match(orgs, /Capital One Financial Corporation[\s\S]*?34,100 CFPB complaints/);
-        assert.match((await req(h, 'GET', '/k/restaurant')).text, /The Coffee Club[\s\S]*?inspected <time[^>]*>[^<]*<\/time>/);
+        assert.match((await req(h, 'GET', '/k/restaurant')).text, /The Coffee Club[\s\S]*?NYC Health inspection <time[^>]*>[^<]*<\/time>/);
         const home = (await req(h, 'GET', '/')).text;
         for (const k of ['organization', 'community', 'platform']) assert.ok(home.includes(`href="/k/${k}"`), k);
         assert.strictEqual((await req(h, 'POST', '/review', { cookie: ana, form: { kind: 'community', name: 'r/selfhosted' } })).status, 303, 'a member can review a community');
