@@ -717,13 +717,14 @@ function entityPage(p, { discussion, actor, flash, members = null, elsewhere = [
     const otherNames = p.aliases.filter((a) => a.type === 'name' && a.value !== en.name);
     return html`${crumbs([{ name: 'Reviews', url: '/' }, { name: en.name }])}
 <article class="rv-entity">
-<header><h1>${en.name}</h1><p class="rv-muted"><span class="rv-tag">${KIND_LABEL[en.kind]}</span>${LOCAL.has(en.kind) && en.description ? html` · ${en.description}` : ''} · <a href="${epath(en)}/history">History</a> · <a href="${epath(en)}.json">JSON</a> · <a href="${epath(en)}/correct">Suggest a correction</a>${p.editor ? html` · <a href="${epath(en)}/edit">Edit</a>` : ''}</p></header>
+<header><h1>${en.name}</h1><p class="rv-muted"><span class="rv-tag">${KIND_LABEL[en.kind]}</span>${LOCAL.has(en.kind) && en.description ? html` · ${en.description}` : ''}</p>
+<details class="rv-tech"><summary>History, data and corrections</summary><p class="rv-muted"><a href="${epath(en)}/history">History</a> · <a href="${epath(en)}.json">JSON</a> · <a href="${epath(en)}/correct">Suggest a correction</a>${p.editor ? html` · <a href="${epath(en)}/edit">Edit</a>` : ''}</p></details></header>
 ${flash ? notice('ok', flash) : ''}
 ${en.description && !LOCAL.has(en.kind) ? html`<p>${en.description}</p>` : ''}
 ${records ? recordsSection(records, en) : ''}
-${members ? memberSection(members, { entity: en, actor, editor: p.editor, error: reviewError, values: reviewValues }) : ''}
 ${p.merged_from.length ? html`<p class="rv-muted">Includes the signals of ${p.merged_from.map((m, i) => html`${i ? ', ' : ''}${m.name}`)} (merged here; see <a href="${epath(en)}/history#merges">history</a>).</p>` : ''}
 ${p.aggregate || p.signals.length || p.sources.length || !own ? aggregateSection(p) : ''}
+${members ? memberSection(members, { entity: en, actor, editor: p.editor, error: reviewError, values: reviewValues }) : ''}
 ${methodBox(p)}
 ${p.summary || p.editor || !own ? summarySection(p) : ''}
 ${sourcesSection(p)}
