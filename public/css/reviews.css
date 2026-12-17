@@ -284,3 +284,5 @@ main .rv-h-panel-h { margin: 0 0 12px; padding: 0; border: 0; font-size: 1rem; }
 
 
 main ul li > a + .rv-muted { display: block; margin-top: 2px; }
+
+.rv-search .ovt-run { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
