@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const layout = require('openvibe-publishing/layout');
 const frame = require('openvibe-shared/frame');
+const seo = require('openvibe-shared/seo');
 const { foldBlock } = require('./short');
 const { escapeHtml: esc } = require('openvibe-publishing/ssr');
 
@@ -76,8 +77,11 @@ function renderPage(o) {
     if (!o.robots && !o.decision) throw new TypeError('renderPage needs explicit robots (or the gate decision)');
     // The front page's title says what the site is (search results show it); every other page is "<page> · OpenVibe.Reviews".
     const title = o.title ? `${o.title} · ${SITE_NAME}` : o.path === '/' ? `${SITE_NAME}: reviews, ratings and public records` : SITE_NAME;
+    const feedLinks = [
+        seo.feedLinkTags({ rss: '/feed.xml', title: `${SITE_NAME}: published summaries (RSS)` }),
+        seo.feedLinkTags({ atom: '/feed.atom', title: `${SITE_NAME}: published summaries (Atom)` }),
+    ].join('\n');
     const feeds = [
-        { type: 'atom', title: `${SITE_NAME}: published summaries (Atom)`, href: '/feed.atom' },
         { type: 'json', title: `${SITE_NAME}: published summaries (JSON Feed)`, href: '/feed.json' },
     ];
     const actor = o.actor || { kind: 'anonymous' };
@@ -110,7 +114,7 @@ function renderPage(o) {
         // The extra head HTML: the page's own stylesheets, whatever the page passed, and the link that
         // names this page's Markdown twin (openvibe-shared/agent-layer).
         // The rules that show the picked block of a pick block are written for the page, because there is one per block.
-        head: [o.head, (o.localStyles || []).map((rel) => `<link rel="stylesheet" href="${asset(rel)}">`).join('\n'),
+        head: [feedLinks, o.head, (o.localStyles || []).map((rel) => `<link rel="stylesheet" href="${asset(rel)}">`).join('\n'),
             ...(o.inlineStyles || []).map((css) => `<style>${css}</style>`),
             agentHeadTags({ canonical: o.canonical || `${config.baseUrl}${o.path || '/'}` })].filter(Boolean).join('\n'),
         release: RELEASE,
