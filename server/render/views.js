@@ -920,5 +920,5 @@ module.exports = {
     everywherePage,
     home, homeJsonLd, aboutPage, searchPage, entityPage, historyPage, summaryRevisionPage, correctionPage,
     editorHome, newEntityPage, editEntityPage, itemPage, signInPage, errorBody, epath, signalValue, KIND_LABEL,
-    reviewStartPage, myReviewsPage, kindPage, elsewhereLinks, savePage, KIND_PLURAL,
+    reviewStartPage, myReviewsPage, kindPage, elsewhereLinks, savePage, KIND_PLURAL, signalRow,
 };
