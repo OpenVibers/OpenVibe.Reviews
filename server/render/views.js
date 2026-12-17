@@ -353,7 +353,7 @@ ${actor && actor.subject ? html`<form method="post" action="/review" class="rv-f
 function recordLine(x) {
     if (x.complaints != null) return html`<span class="rv-muted"> · ${n(x.complaints)} CFPB complaint${x.complaints === 1 ? '' : 's'}</span>`;
     if (x.hazardous != null) return html`<span class="rv-muted"> · ${n(x.hazardous)} open hazardous HPD violation${Number(x.hazardous) === 1 ? '' : 's'}</span>`;
-    if (x.inspected_on) return html`<span class="rv-muted"> · inspected ${t(x.inspected_on)}${x.grade ? html`, ${GRADE_TEXT[x.grade] || `grade ${x.grade}`}` : ''}</span>`;
+    if (x.inspected_on) return html`<span class="rv-muted"> · NYC Health inspection ${t(x.inspected_on)}${x.grade ? html`, ${GRADE_TEXT[x.grade] || `grade ${x.grade}`}` : ''}</span>`;
     return '';
 }
 
