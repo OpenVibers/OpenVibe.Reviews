@@ -299,7 +299,7 @@ ${entity ? html`<input type="hidden" name="entity" value="${entity.slug}"><p>For
 </article>`;
 }
 
-const GRADE_TEXT = { A: 'Grade A', B: 'Grade B', C: 'Grade C', N: 'Not yet graded', Z: 'Grade pending', P: 'Grade pending (reopening)' };
+const GRADE_TEXT = { A: 'Grade A', B: 'Grade B', C: 'Grade C', N: 'Not yet graded by the inspecting authority', Z: 'Grade pending', P: 'Grade pending (reopening)' };
 
 /** What public bodies published about it: the CFPB's complaint count, NYC HPD's open violations, NYC Health's inspections. Records, not reviews. */
 function recordsSection(rec, entity) {
