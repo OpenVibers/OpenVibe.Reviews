@@ -54,6 +54,16 @@ function createMachine({ svc, config, releaseLastmod }) {
         if (inm && String(inm).split(',').some((t) => t.trim() === etag || t.trim() === `W/${etag}`)) return res.status(304).end();
         return res.send(xml);
     };
+    const commandLine = () => `## Command line
+
+Public summaries, counts, API paths and Markdown with curl and jq:
+
+\`\`\`sh
+curl -fsS "${origin}/feed.json" | jq '.items | map({title, url})'
+curl -fsS "${origin}/feed.json" | jq '.items | length'
+curl -fsS "${origin}/openapi.json" | jq '.paths | keys | length'
+curl -fsS -H "Accept: text/markdown" "${origin}/" | head -20
+\`\`\``;
 
     router.get('/robots.txt', (_req, res) => {
         setCache(res, 3600).type('text/plain').send(seo.robotsTxt({
@@ -134,7 +144,7 @@ function createMachine({ svc, config, releaseLastmod }) {
     });
 
     router.get('/llms.txt', (_req, res) => {
-        setCache(res, 3600).type('text/plain').send(sharedSeo.llmsTxt({
+        const llms = sharedSeo.llmsTxt({
             name: 'OpenVibe.Reviews',
             summary: SITE_SUMMARY,
             details: 'Every entity page has a JSON representation at the same address plus ".json" (same content). Each signal names its source item, retrieval time and licence note; the aggregate lists its inputs, exclusions and computation (method reviews-aggregate@1). Summaries never carry a rating; AI-drafted summaries are labelled and published only after a person approves them. Review text is not republished.',
@@ -142,6 +152,12 @@ function createMachine({ svc, config, releaseLastmod }) {
             base: origin,
             sections: [
                 { title: 'Start here', links: [{ title: 'Entities', url: `${origin}/` }, { title: 'How it works', url: `${origin}/about` }] },
+                { title: 'API and agents', links: [
+                    { title: 'OpenAPI 3.1 document', url: `${origin}/openapi.json`, note: 'the public Reviews API' },
+                    { title: 'Agent descriptor', url: `${origin}/.well-known/agent.json`, note: 'API, OpenAPI, docs and policy' },
+                    { title: 'MCP servers', url: `${origin}/.well-known/mcp.json`, note: 'the OpenVibe network MCP server' },
+                    { title: 'The OpenVibe network for agents', url: 'https://openvibe.network/agents', note: 'every site and tool, MCP tools and CLI recipes' },
+                ] },
             ],
             optional: [
                 { title: 'Sitemap', url: `${origin}/sitemap.xml` },
@@ -150,7 +166,11 @@ function createMachine({ svc, config, releaseLastmod }) {
                 { title: 'Published summaries (Atom)', url: `${origin}/feed.atom` },
                 { title: 'Published summaries (JSON Feed)', url: `${origin}/feed.json` },
             ],
-        }));
+        });
+        const body = llms.includes('\n## Optional\n')
+            ? llms.replace('\n## Optional\n', `\n${commandLine()}\n\n## Optional\n`)
+            : `${llms}\n${commandLine()}`;
+        setCache(res, 3600).type('text/plain').send(body);
     });
 
     router.get('/llms-full.txt', async (_req, res) => {
@@ -167,7 +187,12 @@ function createMachine({ svc, config, releaseLastmod }) {
             summary: SITE_SUMMARY,
             base: origin,
             maxBytes: 512 * 1024,
-            sections: [{ title: 'Pages', pages }, { title: 'Reviews', pages: reviews }],
+            sections: [
+                // Recipes first so the 512 KiB truncation drops pages, never the command line.
+                { title: 'Command line', pages: [{ title: 'curl and jq recipes', url: `${origin}/llms.txt`, text: commandLine().replace(/^## Command line\n\n/, '') }] },
+                { title: 'Pages', pages },
+                { title: 'Reviews', pages: reviews },
+            ],
         }));
     });
 
