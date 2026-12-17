@@ -80,6 +80,9 @@ function createPlatform({ config, db, fetchImpl = globalThis.fetch, tokens = nul
         if (ip && ADDRESS_RE.test(String(ip).trim())) o.forwardedFor = String(ip).trim();
         return o;
     };
+    // The SDK's deadline is an OpenVibeError (sdk.timeout / sdk.deadline_exceeded), not the fetch
+    // TimeoutError the hand-written client caught; both mean "did not answer in time" (D19 review).
+    const isTimeout = (err) => !!err && (err.name === 'TimeoutError' || err.code === 'sdk.timeout' || err.code === 'sdk.deadline_exceeded');
     const requireSdk = () => {
         if (!communitySdk) throw new IntegrationError(503, 'reviews.principal_unconfigured', 'OV_OAUTH_CLIENT_SECRET is not set: Reviews has no service token');
         return communitySdk;
@@ -95,7 +98,7 @@ function createPlatform({ config, db, fetchImpl = globalThis.fetch, tokens = nul
             } catch (err) {
                 const status = Number(err && err.status) || 0;
                 if (status === 404) throw new IntegrationError(404, 'thread.not_found', 'The discussion thread no longer exists');
-                if (!status) throw new IntegrationError(503, 'upstream.unavailable', `${new URL(communityBase).host} did not answer: ${err && err.name === 'TimeoutError' ? 'timeout' : err && err.message}`);
+                if (!status) throw new IntegrationError(503, 'upstream.unavailable', `${new URL(communityBase).host} did not answer: ${isTimeout(err) ? 'timeout' : err && err.message}`);
                 throw new IntegrationError(503, 'discussion.unavailable', `Community answered ${status}`);
             }
             if (!data || !data.thread) throw new IntegrationError(503, 'discussion.unavailable', 'Community answered 200');
@@ -110,7 +113,8 @@ function createPlatform({ config, db, fetchImpl = globalThis.fetch, tokens = nul
                 if (err instanceof IntegrationError) throw err;
                 const status = Number(err && err.status) || 0;
                 if (!status) throw new IntegrationError(503, 'discussion.unavailable', 'Community did not answer');
-                throw new IntegrationError(status >= 500 ? 503 : status, (err && err.problem && err.problem.code) || (err && err.code) || 'discussion.unavailable', (err && (err.detail || err.message)) || `Community answered ${status}`);
+                const code = (err && err.problem && err.problem.code) || (err && err.code && !/^(sdk|http)\./.test(err.code) ? err.code : 'discussion.unavailable');
+                throw new IntegrationError(status >= 500 ? 503 : status, code, (err && err.detail) || `Community answered ${status}`);
             }
         },
     };

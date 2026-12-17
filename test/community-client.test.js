@@ -22,9 +22,11 @@ const server = http.createServer((req, res) => {
         if (req.method === 'GET' && req.url === '/api/v1/comments/threads/cth_X?limit=50') return json(200, { thread: { id: 'cth_X' }, comments: [{ id: 1, message: 'hi' }], next_cursor: null });
         if (req.method === 'GET' && req.url.startsWith('/api/v1/comments/threads/cth_GONE')) return json(404, { code: 'not_found', detail: 'no such thread' });
         if (req.method === 'GET' && req.url.startsWith('/api/v1/comments/threads/cth_ERR')) return json(500, { code: ' exploded '.trim(), detail: 'boom' });
+        if (req.method === 'GET' && req.url.startsWith('/api/v1/comments/threads/cth_SLOW')) return setTimeout(() => json(200, { thread: { id: 'cth_SLOW' } }), 6000);
         if (req.method === 'POST' && req.url === '/api/v1/comments/threads/cth_X/comments') {
             const parsed = JSON.parse(body);
             if (parsed.message === 'spam') return json(422, { code: 'comments.refused', detail: 'That looks like spam' });
+            if (parsed.message === 'bare') return json(403, {});
             return json(201, { comment: { id: 2, message: parsed.message } });
         }
         json(404, { code: 'not_found' });
@@ -60,6 +62,16 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(seen.length, before, 'no call is made for a missing person');
         await assert.rejects(platform.community.addComment('cth_X', { subject, message: 'spam' }),
             (e) => e.status === 422 && e.code === 'comments.refused' && /spam/.test(e.message), 'a refusal keeps its status, code and words');
+
+        // A refusal with no detail/code from Community keeps the established fallback words, never
+        // the SDK's message or codes (D19 review).
+        await assert.rejects(platform.community.addComment('cth_X', { subject, message: 'bare' }),
+            (e) => e.status === 403 && e.code === 'discussion.unavailable' && e.message === 'Community answered 403' && !/sdk\.|http/.test(e.message),
+            'a bare refusal falls back cleanly');
+        // An SDK timeout on a read is the established "did not answer: timeout", not the SDK's text.
+        await assert.rejects(platform.community.getThread('cth_SLOW'),
+            (e) => e.status === 503 && e.code === 'upstream.unavailable' && /did not answer: timeout$/.test(e.message),
+            'a slow read maps to the timeout wording');
 
         const dead = createPlatform({ config: { ...config, communityInternalUrl: 'http://127.0.0.1:1' }, db, log: { warn() {} } });
         await assert.rejects(dead.community.addComment('cth_X', { subject, message: 'hi' }),
