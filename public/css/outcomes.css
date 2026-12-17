@@ -18,3 +18,4 @@
 /* The method's rows are sentences too; without this the kit's one-line rule ellipsises them. */
 .rv-method .ovk-row-sub { align-items: flex-start; }
 .rv-method .ovk-row-sub > span:first-child { white-space: normal; overflow: visible; text-overflow: clip; }
+
