@@ -462,10 +462,11 @@ ${q ? html`<nav class="rv-ew-kinds" aria-label="What it is">${KINDS.map((k) => (
 
 function aboutPage() {
     return html`<section><h1>How OpenVibe.Reviews works</h1>
-<h2 id="signals">Signals</h2>
-<p>A signal is one observation a source made about one thing: a Steam reviewer recommending a game, a shop page stating "4.2 out of 5 from 1,234 ratings". Signals come only from items that <a href="https://github.com/OpenVibers/OpenVibe.Sources">OpenVibe.Sources</a> retrieved, and each keeps its source, the item and its revision, when it was retrieved, when the source published it, and the licence note the source was ingested under. Reviews keeps the numbers, never the review text: the words belong to the people who wrote them.</p>
+<h2 id="signals">Where the numbers come from</h2>
+<p>Readers compare ratings and recommendations from several sites in one place. Each number is one observation a source made about one thing: a Steam reviewer recommending a game, a shop page stating "4.2 out of 5 from 1,234 ratings". They come only from items that <a href="https://github.com/OpenVibers/OpenVibe.Sources">OpenVibe.Sources</a> retrieved, and each keeps its source, the item and its revision, when it was retrieved, when the source published it, and the licence note the source was ingested under. Reviews keeps the numbers, never the review text: the words belong to the people who wrote them.</p>
 <p>When a source updates an item the old signal is marked replaced and a new one takes its place; when a source removes an item its signal is withdrawn. Both stay visible in the entity's history.</p>
-<h2 id="method">The aggregate (method reviews-aggregate@1)</h2>
+<h2 id="method">How scores are combined</h2>
+<p class="muted">Method: <code>reviews-aggregate@1</code>.</p>
 <ul>
 <li><strong>Recommendation share</strong>: positives ÷ total over individual recommendations (1 of 1 or 0 of 1) and sources' own recommendation counts. When a source states its own count, its individual recommendations are not counted a second time.</li>
 <li><strong>Rating</strong>: the count-weighted mean of value ÷ best over single ratings (count 1) and aggregate ratings (count = the number of ratings the source states), shown as a percentage, and on the source's scale when every input shares one. A rating whose source did not state the scale is left out, and the page says so.</li>
