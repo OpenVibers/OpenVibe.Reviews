@@ -132,7 +132,7 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
                                            (SELECT MAX(r.occurred_on) FROM review_records r WHERE r.entity_id = e.id AND r.status = 'active' AND r.kind = 'inspection_violation') AS inspected_on,
                                            (SELECT r.fields->>'grade' FROM review_records r WHERE r.entity_id = e.id AND r.status = 'active' AND r.kind = 'inspection_violation' AND r.fields->>'grade' IS NOT NULL
                                              ORDER BY r.occurred_on DESC LIMIT 1) AS grade,
-                                           (SELECT r.result FROM review_aggregates r WHERE r.entity_id = e.id ORDER BY r.revision DESC LIMIT 1) AS aggregate_result
+                                           (SELECT r.result FROM review_aggregates r WHERE r.entity_id = e.id AND e.kind = 'game' ORDER BY r.revision DESC LIMIT 1) AS aggregate_result
                                     FROM review_entities e WHERE e.state = 'active' AND e.kind = ?
                                     ORDER BY member_count DESC, complaints DESC NULLS LAST, hazardous DESC NULLS LAST, inspected_on DESC NULLS LAST, e.updated_at DESC LIMIT ? OFFSET ?`),
         countOfKind: db.prepare("SELECT COUNT(*) AS n FROM review_entities WHERE state = 'active' AND kind = ?"),
