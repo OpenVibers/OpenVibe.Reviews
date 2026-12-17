@@ -289,3 +289,6 @@ main ul li > a + .rv-muted { display: block; margin-top: 2px; }
 
 /* Task 74 (12-16): in a restaurant list the address is not part of the linked name; give it its own line (#60). */
 .rv-kind-list li .rv-muted { display: block; margin-top: 2px; }
+
+/* Task 103 (12-16): soften busy warning-badge borders (#1012, #1104, #1969, #2273). */
+main .ovk-badge--warn { border-color: color-mix(in srgb, var(--warning, #f59e0b) 35%, transparent); }
