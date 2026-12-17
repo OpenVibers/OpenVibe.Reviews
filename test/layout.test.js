@@ -65,7 +65,8 @@ t('the document head and frame come from openvibe-publishing/layout, robots exac
             assert.ok(head.includes(`<link rel="canonical" href="http://reviews.test${path.split('?')[0]}">`), `${path}: the canonical`);
             assert.strictEqual(count(head, /<meta name="robots"/g), 1, `${path}: one robots meta`);
             assert.ok(head.includes(`<meta name="robots" content="${robots}">`), `${path}: robots ${robots}`);
-            assert.ok(head.includes('<link rel="alternate" type="application/atom+xml" href="/feed.atom" title="OpenVibe.Reviews: published summaries (Atom)">'), `${path}: Atom feed link`);
+            assert.ok(head.includes('<link rel="alternate" type="application/rss+xml" title="OpenVibe.Reviews: published summaries (RSS)" href="/feed.xml">'), `${path}: RSS feed link`);
+            assert.ok(head.includes('<link rel="alternate" type="application/atom+xml" title="OpenVibe.Reviews: published summaries (Atom)" href="/feed.atom">'), `${path}: Atom feed link`);
             assert.ok(head.includes('<link rel="alternate" type="application/feed+json" href="/feed.json" title="OpenVibe.Reviews: published summaries (JSON Feed)">'), `${path}: JSON feed link`);
             assert.match(head, /<link rel="stylesheet" href="\/css\/reviews\.css\?v=[0-9a-f]+">/, `${path}: the reviews stylesheet`);
             assert.match(head, /<meta name="ov-boost" content="reviews@/, `${path}: the boost marker`);

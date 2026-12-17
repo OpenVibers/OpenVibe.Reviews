@@ -26,14 +26,33 @@ const noScripts = (html) => html.replace(/<script[\s\S]*?<\/script>/g, '');
 const jsonLd = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
 const robots = (html) => (html.match(/<meta name="robots" content="([^"]+)"/) || [])[1];
 
-t('the Atom feed every page names is a valid, empty feed before anything is published', async () => {
+t('the Atom and RSS feeds every page names are valid, empty feeds before anything is published', async () => {
     const h = await boot();
     try {
         const atom = await req(h, 'GET', '/feed.atom');
         assert.strictEqual(atom.status, 200, atom.text);
+        assert.match(atom.headers.get('content-type'), /^application\/atom\+xml/);
+        assert.strictEqual(atom.headers.get('cache-control'), 'public, max-age=300');
+        assert.ok(atom.headers.get('etag'), 'Atom has an ETag');
         assert.match(atom.text, /<feed xmlns="http:\/\/www\.w3\.org\/2005\/Atom"/);
         assert.match(atom.text, /<updated>\d{4}-\d{2}-\d{2}T[^<]+<\/updated>/, 'a real <updated>: the release commit time');
         assert.ok(!/<entry>/.test(atom.text), 'no entries');
+        const rss = await req(h, 'GET', '/feed.xml');
+        assert.strictEqual(rss.status, 200, rss.text);
+        assert.match(rss.headers.get('content-type'), /^application\/rss\+xml/);
+        assert.strictEqual(rss.headers.get('cache-control'), 'public, max-age=300');
+        assert.ok(rss.headers.get('etag'), 'RSS has an ETag');
+        assert.match(rss.text, /<rss version="2\.0"/);
+        assert.match(rss.text, /<channel><title>OpenVibe\.Reviews: published summaries<\/title><link>http:\/\/reviews\.test\/<\/link><description>/);
+        assert.ok(!rss.text.includes('<item>'));
+        const cached = await req(h, 'GET', '/feed.xml', { headers: { 'if-none-match': rss.headers.get('etag') } });
+        assert.strictEqual(cached.status, 304, 'If-None-Match revalidates with 304');
+        for (const p of ['/', '/about']) {
+            const page = (await req(h, 'GET', p)).text;
+            assert.ok(page.includes('<link rel="alternate" type="application/rss+xml" title="OpenVibe.Reviews: published summaries (RSS)" href="/feed.xml">'), `${p}: RSS head link`);
+            assert.ok(page.includes('<link rel="alternate" type="application/atom+xml" title="OpenVibe.Reviews: published summaries (Atom)" href="/feed.atom">'), `${p}: Atom head link`);
+        }
+        assert.ok((await req(h, 'GET', '/llms.txt')).text.includes('- [Feeds](http://reviews.test/feed.xml): RSS and Atom (http://reviews.test/feed.atom)'), 'llms.txt has the Feeds line');
     } finally { await h.stop(); }
 });
 
@@ -123,6 +142,10 @@ t('every public page reads without JavaScript; sitemaps, feeds and robots follow
         const atom = await req(h, 'GET', '/feed.atom');
         assert.strictEqual(atom.status, 200);
         assert.match(atom.text, /Portal 2: summary/);
+        const rss = await req(h, 'GET', '/feed.xml');
+        assert.strictEqual(rss.status, 200);
+        assert.match(rss.text, /<item><title>Portal 2: summary<\/title><link>[^<]*\/e\/[^<]+#summary<\/link>/);
+        assert.match(rss.text, /<description>[^<]+<\/description><pubDate>/);
         const feed = await req(h, 'GET', '/feed.json');
         assert.strictEqual(JSON.parse(feed.text).items.length, 1);
         const rb = await req(h, 'GET', '/robots.txt');
