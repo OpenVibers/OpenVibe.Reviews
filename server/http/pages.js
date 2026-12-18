@@ -30,6 +30,7 @@ const { renderPage, SITE_SUMMARY } = require('../render/layout');
 const views = require('../render/views');
 // The short home (the owner's rule, 2026-10-30): pick blocks and folds.
 const { ratingForStructuredData } = require('../reviews/aggregate');
+const { publicEntityPage } = require('../reviews/public-provenance');
 const { actorMiddleware, crossSite } = require('./common');
 const everywhere = require('../reviews/everywhere');
 
@@ -278,15 +279,15 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
         if (!e) return;
         const p = await svc.page(e, req.actor);
         res.status(200).set('Cache-Control', req.actor.kind === 'anonymous' ? cache.htmlHeaders({ maxAge: 60 }) : cache.htmlHeaders({ private: true })).set('Vary', 'Cookie, Authorization').set('X-Robots-Tag', p.decision.robots)
-            .json({ ...p, decision: { indexable: p.decision.indexable, robots: p.decision.robots, reasons: p.decision.codes } });
+            .json({ ...(p.editor ? p : publicEntityPage(p)), decision: { indexable: p.decision.indexable, robots: p.decision.robots, reasons: p.decision.codes } });
     });
 
-    async function discussionFor(e, actor) {
+    async function discussionFor(e, actor, ip) {
         if (!platform.community.configured) return { state: 'unavailable', reason: 'OpenVibe.Community is not configured on this server' };
         const threadId = await svc.knownThread(e.id);
         if (!threadId) return { state: 'none' };
         try {
-            const data = await platform.community.getThread(threadId, { subject: actor.subject });
+            const data = await platform.community.getThread(threadId, { subject: actor.subject, ip });
             return { state: 'ok', threadId, thread: data.thread, comments: data.comments || [] };
         } catch (err) {
             return { state: 'unavailable', reason: err.code === 'thread.not_found' ? 'the thread was removed' : null };
@@ -296,7 +297,7 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
     // The entity page: source signals, the members' reviews (with the viewer's own form) and where else to read about it.
     async function sendEntity(req, res, e, { status = 200, reviewError = null, reviewValues = null } = {}) {
         const p = await svc.page(e, req.actor);
-        const discussion = await discussionFor(e, req.actor);
+        const discussion = await discussionFor(e, req.actor, req.ip);
         const members = await svc.memberReviews(e, req.actor);
         const elsewhere = views.elsewhereLinks(e);
         const seen = await svc.seenRatings(e);
@@ -306,7 +307,7 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
             decision: p.decision, title: e.name, cache: discussion.state === 'ok' || signedIn ? null : 'public', path: svc.entityPath(e),
             styles: ['kit.css'], localStyles: ['css/outcomes.css'],
             description: e.description && !svc.LOCAL_KINDS.has(e.kind) ? e.description
-                : `${e.name}${e.description ? ` (${e.description})` : ''}: ${members.stats.count ? `${members.stats.average} out of 5 from ${members.stats.count} OpenVibe member review${members.stats.count === 1 ? '' : 's'}, ` : ''}review signals${p.sources.length ? ` from ${p.sources.map((s) => s.name || s.key).join(', ')}` : ''}, and every other review site in one place.`,
+                : `${e.name}${e.description ? ` (${e.description})` : ''}: ${members.stats.count ? `${members.stats.average} out of 5 from ${members.stats.count} OpenVibe member review${members.stats.count === 1 ? '' : 's'}, ` : ''}review signals${p.sources.length ? ` from ${p.sources.map((s) => s.name || 'Source').join(', ')}` : ''}, and every other review site in one place.`,
             canonical: p.entity.url, jsonLd: structuredData(p, config, members),
         });
     }
@@ -358,7 +359,7 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
         if (!platform.community.configured) return errorPage(req, res, 503, 'Discussion unavailable', 'OpenVibe.Community is not configured on this server. Nothing was posted.');
         try {
             const threadId = await svc.discussionThread(e, platform.community);
-            await platform.community.addComment(threadId, { subject: req.actor.subject, message });
+            await platform.community.addComment(threadId, { subject: req.actor.subject, message, ip: req.ip });
         } catch (err) {
             log.warn(`[Reviews] comment on ${e.id} failed: ${err.message}`);
             return errorPage(req, res, 503, 'Discussion unavailable', 'The discussion is held by OpenVibe.Community, which could not take the comment right now. Nothing was posted.');

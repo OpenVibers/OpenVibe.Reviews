@@ -5,11 +5,13 @@
  *
  *   /robots.txt          crawl rules + sitemap location + explicit automated-consumer policy
  *   /sitemap.xml         sitemap index → /sitemaps/pages.xml, /sitemaps/entities-<n>.xml
- *   /feed.atom           published summaries (Atom), /feed.json (JSON Feed 1.1); one entry per published
- *                        revision, so a correction is a new entry that starts with its note
+ *   /feed.xml /feed.atom published summaries (RSS and Atom via openvibe-shared/seo.feedXml), /feed.json
+ *                        (JSON Feed 1.1); one entry per published revision, so a correction is a new entry
+ *                        that starts with its note
  *   /llms.txt            orientation for language models
  *   /llms-full.txt       the same header plus a short summary of every indexable review page
  */
+const crypto = require('crypto');
 const express = require('express');
 const seo = require('openvibe-publishing/seo');
 const sharedSeo = require('openvibe-shared/seo');
@@ -45,6 +47,23 @@ function createMachine({ svc, config, releaseLastmod }) {
     const router = express.Router();
     const origin = config.baseUrl;
     const setCache = (res, s = 300) => res.set('Cache-Control', cache.htmlHeaders({ maxAge: s }));
+    const sendFeed = (req, res, type, xml) => {
+        const etag = `"${crypto.createHash('sha256').update(xml).digest('hex').slice(0, 32)}"`;
+        res.type(type).set('Cache-Control', 'public, max-age=300').set('ETag', etag);
+        const inm = req.headers && req.headers['if-none-match'];
+        if (inm && String(inm).split(',').some((t) => t.trim() === etag || t.trim() === `W/${etag}`)) return res.status(304).end();
+        return res.send(xml);
+    };
+    const commandLine = () => `## Command line
+
+Public summaries, counts, API paths and Markdown with curl and jq:
+
+\`\`\`sh
+curl -fsS "${origin}/feed.json" | jq '.items | map({title, url})'
+curl -fsS "${origin}/feed.json" | jq '.items | length'
+curl -fsS "${origin}/openapi.json" | jq '.paths | keys | length'
+curl -fsS -H "Accept: text/markdown" "${origin}/" | head -20
+\`\`\``;
 
     router.get('/robots.txt', (_req, res) => {
         setCache(res, 3600).type('text/plain').send(seo.robotsTxt({
@@ -105,20 +124,27 @@ function createMachine({ svc, config, releaseLastmod }) {
         }));
     }
 
-    router.get('/feed.atom', async (_req, res) => {
-        const items = await feedItems();
-        // Every page names this feed, so an empty one is still a valid feed (as News, Trade and Coupons serve): its
-        // <updated> is the release's commit time, a real time. Only without one does it answer 404.
-        const empty = !items.some((i) => i.decision.listable);
+    const feedMeta = { title: 'OpenVibe.Reviews: published summaries', link: `${origin}/`, description: 'Editor-reviewed summaries, by the time their current revision was published.', language: 'en' };
+    async function sendSummaryFeed(req, res, format) {
+        const raw = await feedItems();
+        const items = raw.filter((i) => i.decision.listable).slice(0, 50).map((i) => ({
+            title: i.title, link: i.url, guid: i.id, description: i.summary, published: i.published, updated: i.updated,
+        }));
+        // Every page names the feeds, so an empty one is still a valid feed: its <updated> is the release's commit
+        // time, a real time. Only without one does it answer 404.
+        const empty = !items.length;
         if (empty && !releaseLastmod) return res.status(404).set('Cache-Control', cache.htmlHeaders({ maxAge: 60 })).type('text/plain').send('No summary has been published yet.');
-        setCache(res).type('application/atom+xml').send(seo.atomFeed({ title: 'OpenVibe.Reviews: published summaries', link: `${origin}/`, feedUrl: `${origin}/feed.atom`, id: `${origin}/feed.atom`, ...(empty ? { updated: releaseLastmod } : {}) }, items));
-    });
+        const xml = sharedSeo.feedXml({ ...feedMeta, ...(empty ? { updated: releaseLastmod } : {}), selfUrl: `${origin}/feed.${format === 'rss' ? 'xml' : 'atom'}`, items }, { format });
+        return sendFeed(req, res, format === 'rss' ? 'application/rss+xml' : 'application/atom+xml', xml);
+    }
+    router.get('/feed.atom', async (req, res) => sendSummaryFeed(req, res, 'atom'));
+    router.get('/feed.xml', async (req, res) => sendSummaryFeed(req, res, 'rss'));
     router.get('/feed.json', async (_req, res) => {
         setCache(res).type('application/feed+json').send(JSON.stringify(seo.jsonFeed({ title: 'OpenVibe.Reviews: published summaries', link: `${origin}/`, feedUrl: `${origin}/feed.json`, description: 'Editor-reviewed summaries, by the time their current revision was published.' }, await feedItems())));
     });
 
     router.get('/llms.txt', (_req, res) => {
-        setCache(res, 3600).type('text/plain').send(sharedSeo.llmsTxt({
+        const llms = sharedSeo.llmsTxt({
             name: 'OpenVibe.Reviews',
             summary: SITE_SUMMARY,
             details: 'Every entity page has a JSON representation at the same address plus ".json" (same content). Each signal names its source item, retrieval time and licence note; the aggregate lists its inputs, exclusions and computation (method reviews-aggregate@1). Summaries never carry a rating; AI-drafted summaries are labelled and published only after a person approves them. Review text is not republished.',
@@ -126,14 +152,25 @@ function createMachine({ svc, config, releaseLastmod }) {
             base: origin,
             sections: [
                 { title: 'Start here', links: [{ title: 'Entities', url: `${origin}/` }, { title: 'How it works', url: `${origin}/about` }] },
+                { title: 'API and agents', links: [
+                    { title: 'OpenAPI 3.1 document', url: `${origin}/openapi.json`, note: 'the public Reviews API' },
+                    { title: 'Agent descriptor', url: `${origin}/.well-known/agent.json`, note: 'API, OpenAPI, docs and policy' },
+                    { title: 'MCP servers', url: `${origin}/.well-known/mcp.json`, note: 'the OpenVibe network MCP server' },
+                    { title: 'The OpenVibe network for agents', url: 'https://openvibe.network/agents', note: 'every site and tool, MCP tools and CLI recipes' },
+                ] },
             ],
             optional: [
                 { title: 'Sitemap', url: `${origin}/sitemap.xml` },
+                { title: 'Feeds', url: `${origin}/feed.xml`, note: `RSS and Atom (${origin}/feed.atom) for published summaries` },
                 { title: 'Full text for language models', url: `${origin}/llms-full.txt` },
                 { title: 'Published summaries (Atom)', url: `${origin}/feed.atom` },
                 { title: 'Published summaries (JSON Feed)', url: `${origin}/feed.json` },
             ],
-        }));
+        });
+        const body = llms.includes('\n## Optional\n')
+            ? llms.replace('\n## Optional\n', `\n${commandLine()}\n\n## Optional\n`)
+            : `${llms}\n${commandLine()}`;
+        setCache(res, 3600).type('text/plain').send(body);
     });
 
     router.get('/llms-full.txt', async (_req, res) => {
@@ -150,7 +187,12 @@ function createMachine({ svc, config, releaseLastmod }) {
             summary: SITE_SUMMARY,
             base: origin,
             maxBytes: 512 * 1024,
-            sections: [{ title: 'Pages', pages }, { title: 'Reviews', pages: reviews }],
+            sections: [
+                // Recipes first so the 512 KiB truncation drops pages, never the command line.
+                { title: 'Command line', pages: [{ title: 'curl and jq recipes', url: `${origin}/llms.txt`, text: commandLine().replace(/^## Command line\n\n/, '') }] },
+                { title: 'Pages', pages },
+                { title: 'Reviews', pages: reviews },
+            ],
         }));
     });
 

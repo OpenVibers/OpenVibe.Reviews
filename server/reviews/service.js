@@ -131,7 +131,8 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
                                            (SELECT MAX((r.fields->>'c')::bigint) FROM review_records r WHERE r.entity_id = e.id AND r.status = 'active' AND r.kind = 'housing_violation_tally') AS hazardous,
                                            (SELECT MAX(r.occurred_on) FROM review_records r WHERE r.entity_id = e.id AND r.status = 'active' AND r.kind = 'inspection_violation') AS inspected_on,
                                            (SELECT r.fields->>'grade' FROM review_records r WHERE r.entity_id = e.id AND r.status = 'active' AND r.kind = 'inspection_violation' AND r.fields->>'grade' IS NOT NULL
-                                             ORDER BY r.occurred_on DESC LIMIT 1) AS grade
+                                             ORDER BY r.occurred_on DESC LIMIT 1) AS grade,
+                                           (SELECT r.result FROM review_aggregates r WHERE r.entity_id = e.id AND e.kind = 'game' ORDER BY r.revision DESC LIMIT 1) AS aggregate_result
                                     FROM review_entities e WHERE e.state = 'active' AND e.kind = ?
                                     ORDER BY member_count DESC, complaints DESC NULLS LAST, hazardous DESC NULLS LAST, inspected_on DESC NULLS LAST, e.updated_at DESC LIMIT ? OFFSET ?`),
         countOfKind: db.prepare("SELECT COUNT(*) AS n FROM review_entities WHERE state = 'active' AND kind = ?"),
@@ -1613,7 +1614,7 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
             return {
                 total: Number((await q.countOfKind.get(kind)).n),
                 entities: rows.map((x) => ({ ...x, member_count: Number(x.member_count) || 0, member_avg: x.member_avg == null ? null : Math.round(Number(x.member_avg) * 10) / 10,
-                    complaints: x.complaints == null ? null : Number(x.complaints) })),
+                    complaints: x.complaints == null ? null : Number(x.complaints), aggregate_result: x.aggregate_result ? JSON.parse(x.aggregate_result) : null })),
             };
         },
         async kindCounts() { return Object.fromEntries((await q.kindCounts.all()).map((x) => [x.kind, Number(x.n)])); },

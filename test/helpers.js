@@ -125,7 +125,8 @@ function fakeCommunity() {
         threads,
         async fetch(url, opts = {}) {
             const u = new URL(url);
-            const json = (status, body) => ({ status, ok: status < 400, json: async () => body, text: async () => JSON.stringify(body) });
+            // A real Response: the SDK's community client reads headers (etag/content-type) off it.
+            const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
             if (u.pathname === '/api/v1/comments/threads/resolve') {
                 const ref = JSON.parse(opts.body).ref;
                 const key = `${ref.service}:${ref.type}:${ref.id}`;

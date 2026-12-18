@@ -1,4 +1,5 @@
 'use strict';
+const { publicStatusReason } = require('../reviews/public-provenance');
 /**
  * Page bodies. Every interpolated value goes through openvibe-publishing/ssr's html`` (escaped
  * unless raw()). Forms are plain HTML posts; nothing here needs JavaScript.
@@ -120,7 +121,7 @@ function sourceShortName(name, key) {
     if (k === 'cfpb-complaints-by-company') return 'CFPB';
     if (k === 'nyc-hpd-open-violations') return 'NYC HPD';
     if (k === 'nyc-restaurant-inspections') return 'NYC Health';
-    return k.replace(/-/g, ' ');
+    return 'Source';
 }
 
 /** A purchase on the source's own record, never a check of ours. A free copy is not a purchase. */
@@ -353,7 +354,7 @@ ${actor && actor.subject ? html`<form method="post" action="/review" class="rv-f
 function recordLine(x) {
     if (x.complaints != null) return html`<span class="rv-muted"> · ${n(x.complaints)} CFPB complaint${x.complaints === 1 ? '' : 's'}</span>`;
     if (x.hazardous != null) return html`<span class="rv-muted"> · ${n(x.hazardous)} open hazardous HPD violation${Number(x.hazardous) === 1 ? '' : 's'}</span>`;
-    if (x.inspected_on) return html`<span class="rv-muted"> · inspected ${t(x.inspected_on)}${x.grade ? html`, ${GRADE_TEXT[x.grade] || `grade ${x.grade}`}` : ''}</span>`;
+    if (x.inspected_on) return html`<span class="rv-muted"> · NYC Health inspection ${t(x.inspected_on)}${x.grade ? html`, ${GRADE_TEXT[x.grade] || `grade ${x.grade}`}` : ''}</span>`;
     return '';
 }
 
@@ -364,7 +365,7 @@ function kindPage({ kind, page, total, entities }) {
 <article class="rv-article"><h1>${KIND_PLURAL[kind]}</h1>
 <p><a class="rv-button" href="/review?kind=${kind}">Review ${LOCAL.has(kind) ? 'one near you' : `a${/^[aeiou]/i.test(KIND_LABEL[kind]) ? 'n' : ''} ${KIND_LABEL[kind].toLowerCase()}`}</a></p>
 ${entities.length ? html`<ul class="rv-kind-list">${entities.map((x) => html`<li><a href="${epath(x)}"><b>${x.name}</b></a>${x.description && LOCAL.has(x.kind) ? html` <span class="rv-muted">${x.description}</span>` : ''}
-<br>${x.member_count ? html`${stars(x.member_avg)} <span class="rv-muted">${String(x.member_avg)} from ${n(x.member_count)} review${x.member_count === 1 ? '' : 's'}</span>` : html`<span class="rv-muted">No member reviews yet</span>`}${recordLine(x)}</li>`)}</ul>`
+<br>${x.member_count ? html`${stars(x.member_avg)} <span class="rv-muted">${String(x.member_avg)} from ${n(x.member_count)} review${x.member_count === 1 ? '' : 's'}</span>` : html`<span class="rv-muted">No member reviews yet</span>`}${kind === 'game' && x.aggregate_result ? html` · <span class="rv-muted">From sources: ${aggregateLine({ result: x.aggregate_result })}</span>` : ''}${recordLine(x)}</li>`)}</ul>`
         : html`<p class="rv-muted">None yet. The first review adds one.</p>`}
 ${pages > 1 ? html`<nav class="rv-pager" aria-label="Pages">${page > 1 ? html`<a href="/k/${kind}?page=${String(page - 1)}">Newer</a> ` : ''}Page ${String(page)} of ${String(pages)}${page < pages ? html` <a href="/k/${kind}?page=${String(page + 1)}">More</a>` : ''}</nav>` : ''}
 </article>`;
@@ -509,6 +510,7 @@ function aggregateSection(p) {
     const r = p.aggregate.result;
     const c = r.components;
     const byId = new Map([...p.signals, ...p.inactive_signals].map((s) => [s.signal_id, s]));
+    const sourceName = (id) => { const s = byId.get(id); return s && s.provenance && s.provenance.source_name ? s.provenance.source_name : 'Source'; };
     // The sample and, where the source recorded one, the purchase evidence inside it. Never a count we did not keep.
     const inComponent = (x) => x.inputs.map((id) => byId.get(id)).filter(Boolean);
     const bought = (x) => inComponent(x).filter(purchased).length;
@@ -525,11 +527,11 @@ function aggregateSection(p) {
     const rateLine = c.rating ? html`<p class="rv-agg"><strong>${c.rating.on_scale ? `${c.rating.on_scale.value} / ${c.rating.on_scale.best}` : `${c.rating.percent}%`}</strong> · ${n(c.rating.count)} rating${c.rating.count === 1 ? '' : 's'}${ratePurchase ? html` · ${ratePurchase}` : ''}</p>` : '';
     return html`<section class="rv-aggregate">${head}
 <div class="rv-agg-box">${recLine}${rateLine}</div>
-<details><summary>Computation</summary>
+<details><summary>How this score was worked out</summary>
 <p class="rv-muted">Aggregate revision ${String(p.aggregate.revision)}, computed ${dateWords(p.aggregate.computed_at)} from ${String(r.inputs.length)} signal${r.inputs.length === 1 ? '' : 's'} of ${String(r.sources.length)} source${r.sources.length === 1 ? '' : 's'}, observed ${dateWords(r.observed.earliest)} to ${dateWords(r.observed.latest)}. <a href="/about#method">Method ${r.method}</a>.</p>
 <ul>${r.computation.map((line) => html`<li><code>${line}</code></li>`)}</ul>
-<p>Inputs: ${r.inputs.map((i, k) => html`${k ? ', ' : ''}<a href="#${i.signal_id}">${i.signal_id}</a>`)}</p>
-${r.excluded.length ? html`<p>Left out:</p><ul>${r.excluded.map((x) => html`<li><a href="#${x.signal_id}">${x.signal_id}</a>${byId.get(x.signal_id) ? html` (${byId.get(x.signal_id).source_key})` : ''}: ${REASON_LABEL[x.reason] || x.reason}${x.note ? html` — ${x.note}` : ''}</li>`)}</ul>` : html`<p class="rv-muted">Nothing was left out.</p>`}
+<p>Inputs: ${r.inputs.map((i, k) => { const sid = typeof i === 'string' ? i : i.signal_id; return html`${k ? ', ' : ''}<a href="#${sid}">${sourceName(sid)}: ${sid}</a>`; })}</p>
+${r.excluded.length ? html`<p>Left out:</p><ul>${r.excluded.map((x) => html`<li><a href="#${x.signal_id}">${sourceName(x.signal_id)}: ${x.signal_id}</a>: ${REASON_LABEL[x.reason] || x.reason}${x.note ? html` — ${x.note}` : ''}</li>`)}</ul>` : html`<p class="rv-muted">Nothing was left out.</p>`}
 </details></section>`;
 }
 
@@ -577,13 +579,13 @@ ${summaryHistory(p.entity, s)}</section>`;
 
 function signalRow(s) {
     const pv = s.provenance;
-    const link = safeUrl(s.canonical_url) || safeUrl(pv.source_homepage);
+    const itemLink = safeUrl(s.canonical_url); const link = itemLink || safeUrl(pv.source_homepage);
     const trust = trustFacts(s.trust);
     const ex = s.editor_trust && s.editor_trust.aggregate;
     return html`<tr id="${s.signal_id}" class="rv-signal rv-${s.status}">
-<td>${TYPE_LABEL[s.type]}<br><strong>${signalValue(s)}</strong>${s.status !== 'active' ? html`<br><span class="rv-tag">${s.status}</span> <span class="rv-muted">${s.status_reason || ''}</span>` : ''}${ex ? html`<br><span class="rv-tag">excluded</span> <span class="rv-muted">${ex.note || ''}</span>` : ''}</td>
-<td>${pv.source_name || s.source_key}${pv.source_name ? html`<br><span class="rv-muted">${s.source_key}</span>` : ''}</td>
-<td>${link ? html`<a href="${link}" rel="nofollow noopener">${s.canonical_url ? 'item' : 'source'}</a> ` : ''}<span class="rv-muted">${s.source_item_id} r${String(s.item_revision)}</span>${trust ? html`<br><span class="rv-muted">${trust}</span>` : ''}</td>
+<td>${TYPE_LABEL[s.type]}<br><strong>${signalValue(s)}</strong>${s.status !== 'active' ? html`<br><span class="rv-tag">${s.status}</span> <span class="rv-muted">${publicStatusReason(s) || ''}</span>` : ''}${ex ? html`<br><span class="rv-tag">excluded</span> <span class="rv-muted">${ex.note || ''}</span>` : ''}</td>
+<td>${pv.source_name || 'Source'}</td>
+<td>${link ? html`<a href="${link}" rel="nofollow noopener">${itemLink ? 'item' : 'source'}</a>` : ''}${trust ? html`<br><span class="rv-muted">${trust}</span>` : ''}</td>
 <td>Retrieved ${tl(pv.retrieved_at)}${pv.last_seen_at && pv.last_seen_at !== pv.retrieved_at ? html`<br><span class="rv-muted">last seen ${tl(pv.last_seen_at)}</span>` : ''}${s.source_published_at ? html`<br><span class="rv-muted">source dated ${t(s.source_published_at)}</span>` : ''}</td>
 <td class="rv-muted">${pv.license_note || 'No licence note recorded'}</td>
 </tr>`;
@@ -689,7 +691,7 @@ function sourceReviewRows(p) {
         const provenance = html`${sourceShortName(src && src.name, s.source_key)}${read ? html` · read ${read}` : ''}${facts.length ? html` · ${facts.join(' · ')}` : ''}`;
         const link = safeUrl(s.canonical_url) || safeUrl(src && src.homepage_url);
         return kit.row({
-            attrs: { id: s.signal_id, 'data-item-id': s.source_item_id, 'data-item-revision': String(s.item_revision) },
+            attrs: { id: s.signal_id },
             title: signalValue(s),
             badge,
             meta: reviewed ? reviewed.text : '',
@@ -920,5 +922,5 @@ module.exports = {
     everywherePage,
     home, homeJsonLd, aboutPage, searchPage, entityPage, historyPage, summaryRevisionPage, correctionPage,
     editorHome, newEntityPage, editEntityPage, itemPage, signInPage, errorBody, epath, signalValue, KIND_LABEL,
-    reviewStartPage, myReviewsPage, kindPage, elsewhereLinks, savePage, KIND_PLURAL,
+    reviewStartPage, myReviewsPage, kindPage, elsewhereLinks, savePage, KIND_PLURAL, signalRow, aggregateSection,
 };
