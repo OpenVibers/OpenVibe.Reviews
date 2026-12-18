@@ -114,7 +114,7 @@ t('outcome 4: every card says where the review came from and when', async () => 
         assert.strictEqual((await req(h, 'POST', `/e/${e.slug}/reviews`, { cookie: ana, form: { rating: 4, title: 'Still good', body: BODY, relation: 'Played it' } })).status, 303);
         const page = (await req(h, 'GET', `/e/${e.slug}`)).text;
         assert.match(page, /Steam · read 20 Sep 2026 · 10 h played · English/, 'a source review names its source, when it was read, and its facts');
-        assert.match(page, /data-item-id="itm_[0-9A-Z]+"/, 'the item id is kept as a data attribute');
+        assert.doesNotMatch(page, /data-item-(?:id|revision)=/, 'source item metadata is not in the DOM');
         assert.ok(!/from a source item itm_/.test(page), 'the raw item id is not read by people');
         assert.match(page, /<time datetime="2026-09-01T00:00:00.000Z">/, 'the source date is on the row');
         assert.match(page, /<article class="rv-mr" id="mrv_[0-9A-Z]{26}">[\s\S]{0,700}Written here by ana · Played it · /, 'a member review keeps its origin, author, relation and date');

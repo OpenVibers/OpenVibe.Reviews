@@ -1,4 +1,5 @@
 'use strict';
+const { publicStatusReason } = require('../reviews/public-provenance');
 /**
  * Page bodies. Every interpolated value goes through openvibe-publishing/ssr's html`` (escaped
  * unless raw()). Forms are plain HTML posts; nothing here needs JavaScript.
@@ -120,7 +121,7 @@ function sourceShortName(name, key) {
     if (k === 'cfpb-complaints-by-company') return 'CFPB';
     if (k === 'nyc-hpd-open-violations') return 'NYC HPD';
     if (k === 'nyc-restaurant-inspections') return 'NYC Health';
-    return k.replace(/-/g, ' ');
+    return 'Source';
 }
 
 /** A purchase on the source's own record, never a check of ours. A free copy is not a purchase. */
@@ -578,13 +579,13 @@ ${summaryHistory(p.entity, s)}</section>`;
 
 function signalRow(s) {
     const pv = s.provenance;
-    const link = safeUrl(s.canonical_url) || safeUrl(pv.source_homepage);
+    const itemLink = safeUrl(s.canonical_url); const link = itemLink || safeUrl(pv.source_homepage);
     const trust = trustFacts(s.trust);
     const ex = s.editor_trust && s.editor_trust.aggregate;
     return html`<tr id="${s.signal_id}" class="rv-signal rv-${s.status}">
-<td>${TYPE_LABEL[s.type]}<br><strong>${signalValue(s)}</strong>${s.status !== 'active' ? html`<br><span class="rv-tag">${s.status}</span> <span class="rv-muted">${s.status_reason || ''}</span>` : ''}${ex ? html`<br><span class="rv-tag">excluded</span> <span class="rv-muted">${ex.note || ''}</span>` : ''}</td>
+<td>${TYPE_LABEL[s.type]}<br><strong>${signalValue(s)}</strong>${s.status !== 'active' ? html`<br><span class="rv-tag">${s.status}</span> <span class="rv-muted">${publicStatusReason(s) || ''}</span>` : ''}${ex ? html`<br><span class="rv-tag">excluded</span> <span class="rv-muted">${ex.note || ''}</span>` : ''}</td>
 <td>${pv.source_name || 'Source'}</td>
-<td>${link ? html`<a href="${link}" rel="nofollow noopener">${s.canonical_url ? 'item' : 'source'}</a> ` : ''}<span class="rv-muted">${s.source_item_id} r${String(s.item_revision)}</span>${trust ? html`<br><span class="rv-muted">${trust}</span>` : ''}</td>
+<td>${link ? html`<a href="${link}" rel="nofollow noopener">${itemLink ? 'item' : 'source'}</a>` : ''}${trust ? html`<br><span class="rv-muted">${trust}</span>` : ''}</td>
 <td>Retrieved ${tl(pv.retrieved_at)}${pv.last_seen_at && pv.last_seen_at !== pv.retrieved_at ? html`<br><span class="rv-muted">last seen ${tl(pv.last_seen_at)}</span>` : ''}${s.source_published_at ? html`<br><span class="rv-muted">source dated ${t(s.source_published_at)}</span>` : ''}</td>
 <td class="rv-muted">${pv.license_note || 'No licence note recorded'}</td>
 </tr>`;
@@ -690,7 +691,7 @@ function sourceReviewRows(p) {
         const provenance = html`${sourceShortName(src && src.name, s.source_key)}${read ? html` · read ${read}` : ''}${facts.length ? html` · ${facts.join(' · ')}` : ''}`;
         const link = safeUrl(s.canonical_url) || safeUrl(src && src.homepage_url);
         return kit.row({
-            attrs: { id: s.signal_id, 'data-item-id': s.source_item_id, 'data-item-revision': String(s.item_revision) },
+            attrs: { id: s.signal_id },
             title: signalValue(s),
             badge,
             meta: reviewed ? reviewed.text : '',
@@ -921,5 +922,5 @@ module.exports = {
     everywherePage,
     home, homeJsonLd, aboutPage, searchPage, entityPage, historyPage, summaryRevisionPage, correctionPage,
     editorHome, newEntityPage, editEntityPage, itemPage, signInPage, errorBody, epath, signalValue, KIND_LABEL,
-    reviewStartPage, myReviewsPage, kindPage, elsewhereLinks, savePage, KIND_PLURAL, aggregateSection,
+    reviewStartPage, myReviewsPage, kindPage, elsewhereLinks, savePage, KIND_PLURAL, signalRow, aggregateSection,
 };

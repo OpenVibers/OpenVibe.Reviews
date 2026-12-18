@@ -78,7 +78,7 @@ t('AggregateRating JSON-LD is absent without signals, present only while signals
         assert.ok(!ld.some((x) => x['@type'] === 'Review'), 'no Review without a published summary');
         const visible = noScripts(page.text);
         assert.match(visible, /<strong>4\.4 \/ 5<\/strong> · 321 ratings/);
-        assert.match(visible, new RegExp(`data-item-id="${item.id}"`));
+        assert.ok(!page.text.includes(item.id));
 
         await deliver(h, sourcesEvent('sources.item.removed', h.sources.remove(item.id, 'takedown'), { reason: 'takedown' }));
         page = await req(h, 'GET', `/e/${e.slug}`);
