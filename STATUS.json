@@ -7,7 +7,7 @@
   "runtime": "node 22, express, postgresql",
   "port": 4830,
   "domain": "openvibe.reviews",
-  "contracts": "openvibe-contracts v0.467.0",
+  "contracts": "openvibe-contracts v0.476.0",
   "sdk": "openvibe-sdk v0.219.0",
   "shared": "openvibe-shared v4.464.0",
   "packages": [
