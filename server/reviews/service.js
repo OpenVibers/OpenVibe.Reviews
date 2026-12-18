@@ -234,6 +234,7 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
         openCorrectionsOf: db.prepare("SELECT COUNT(*) AS n FROM review_corrections WHERE entity_id = ? AND status = 'open'"),
         audit: db.prepare('INSERT INTO review_audit (at, actor, action, entity_id, target, detail) VALUES (?, ?, ?, ?, ?, ?)'),
         auditOf: db.prepare('SELECT * FROM review_audit WHERE entity_id = ? OR target = ? ORDER BY id DESC LIMIT 300'),
+        summaryPublicationAudit: db.prepare("SELECT detail FROM review_audit WHERE entity_id = ? AND target = ? AND action = 'summary.published'"),
         allEntityIds: db.prepare('SELECT id FROM review_entities ORDER BY id'),
     };
 
@@ -538,12 +539,15 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
         return 'draft';
     }
 
-    /**
-     * What a reader may see of a summary's history: revisions up to the published one while the
-     * summary is published, never a rejected revision or an AI draft no person approved.
-     */
-    async function publicRevision(summary, rev) {
+    async function priorPublications(summary) {
+        const rows = await q.summaryPublicationAudit.all(summary.entity_id, summary.id);
+        return new Set(rows.map((row) => parse(row.detail, {})?.revision).filter(Number.isSafeInteger));
+    }
+
+    /** Publication eligibility is not proof that a revision was ever made public. */
+    async function publicRevision(summary, rev, previouslyPublished = null) {
         if (!summary || summary.state !== 'published' || !summary.published_revision || rev.number > summary.published_revision) return false;
+        if (rev.number !== summary.published_revision && !(previouslyPublished || await priorPublications(summary)).has(rev.number)) return false;
         const review = await reviews.latest(summary.id, rev.number);
         if (review && review.decision === 'rejected') return false;
         const rec = rev.meta && rev.meta.authorship;
@@ -624,16 +628,17 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
         return { summary: s, rev: await revisions.get(s.id, s.published_revision) };
     }
 
-    async function gateFacts(e) {
+    async function gateInput(e) {
         const members = await closure(e.id);
         const active = await activeSignalsIn(members);
         const { summary, rev } = await publishedSummaryRevision(e.id);
         const rec = rev && rev.meta && rev.meta.authorship;
+        const review = rec ? await reviews.latest(summary.id, rev.number) : null;
         // Members' reviews count as substance: their words (from three reviews up) and each review as a citation.
         const mem = await memberStats(members);
         // So do official records: their own lines and their public body as the source (recordSubstance).
         const recs = recordSubstance(await recordsView(e.id));
-        return {
+        const facts = {
             state: e.state === 'deleted' ? 'deleted' : 'published',
             visibility: 'public',
             canonicalUrl: entityUrl(e),
@@ -641,12 +646,16 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
             citationCount: active.length + mem.count + recs.sources,
             unsupportedClaims: rev ? await unsupportedCount(e.id, rev) : 0,
             noindex: !!e.noindex,
-            ...(rec ? authorship.gateFacts(rec, await reviews.latest(summary.id, rev.number)) : {}),
+            ...(rec ? authorship.gateFacts(rec, review) : {}),
         };
+        return { facts, reviewRequired: review?.decision === 'rejected' };
     }
 
+    async function gateFacts(e) { return (await gateInput(e)).facts; }
+
     async function decide(e) {
-        return seo.evaluate(await gateFacts(e), { policy, now: now() });
+        const { facts, reviewRequired } = await gateInput(e);
+        return seo.evaluate(facts, { policy: reviewRequired ? { ...policy, requireAiReview: true } : policy, now: now() });
     }
 
     /**
@@ -1271,9 +1280,9 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
 
     /** The summary's history as readers may see it, newest first (entity page). */
     async function publicHistory(summary) {
-        if (!summary) return [];
-        const listed = await revisions.list(summary.id, { limit: 200 });
-        const shown = await Promise.all(listed.map(async (r) => await publicRevision(summary, r)));
+        if (!summary || summary.state !== 'published' || !summary.published_revision) return [];
+        const [listed, previouslyPublished] = await Promise.all([revisions.list(summary.id, { limit: 200 }), priorPublications(summary)]);
+        const shown = await Promise.all(listed.map(async (r) => await publicRevision(summary, r, previouslyPublished)));
         return (await Promise.all(listed.filter((r, i) => shown[i]).map(async (r) => {
             const d = r.meta && r.meta.authorship ? authorship.disclosure(r.meta.authorship, await reviews.latest(summary.id, r.number)) : null;
             return { number: r.number, status: await revisionStatus(summary, r), created_at: r.createdAt, disclosure: d ? d.short : null, correction: correctionView(r) };
@@ -1358,10 +1367,11 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
             if (e.state === 'deleted' && !editor) fail(410, 'entity.deleted', 'This entity was deleted');
             const summary = await q.summary.get(e.id);
             const revs = summary ? await revisions.list(summary.id, { limit: 200 }) : [];
+            const previouslyPublished = !editor && summary?.state === 'published' ? await priorPublications(summary) : null;
             return {
                 entity: await entityView(e),
                 aggregates: (await q.aggregates.all(e.id, 200)).map(aggregateView),
-                summary_revisions: summary ? (await Promise.all((await Promise.all(revs.map(async (r) => ((editor || await publicRevision(summary, r)) ? r : null)))).filter(Boolean)
+                summary_revisions: summary ? (await Promise.all((await Promise.all(revs.map(async (r) => ((editor || await publicRevision(summary, r, previouslyPublished)) ? r : null)))).filter(Boolean)
                     .map(async (r) => await summaryRevisionView(summary, r, e.id, { editor })))) : [],
                 merges: (await Promise.all((await q.mergeLinksOf.all(e.id, e.id)).map(async (l) => ({
                     id: l.id, from: await entityView(await q.entity.get(l.from_entity)), to: await entityView(await q.entity.get(l.to_entity)), note: l.note,
@@ -1958,7 +1968,7 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
                 await audit(actor, `summary.${decision}`, e.id, summary.id, { revision: rev.number, note });
                 let published = false;
                 if (decision === 'approved' && publish !== false && publish !== 'false') { await svc.publishSummary(e.id, { revision: rev.number }, actor); published = true; }
-                if (decision === 'approved' && !published && summary.state === 'published' && summary.published_revision === rev.number) await syncEntity(e.id);
+                if (!published && summary.state === 'published' && summary.published_revision === rev.number) await syncEntity(e.id);
                 return { review, published, summary: await q.summary.get(e.id) };
             });
         },
