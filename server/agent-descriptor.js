@@ -11,6 +11,7 @@ module.exports = {
     api: '/api/v1',
     docs: '/about',
     openapi: '/openapi.json',
+    mcp: { transport: 'streamable-http', url: 'https://openvibe.services/mcp' },
     policy: {
         auth: ['none', 'Network OIDC'],
     },

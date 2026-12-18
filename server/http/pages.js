@@ -30,6 +30,7 @@ const { renderPage, SITE_SUMMARY } = require('../render/layout');
 const views = require('../render/views');
 // The short home (the owner's rule, 2026-10-30): pick blocks and folds.
 const { ratingForStructuredData } = require('../reviews/aggregate');
+const { publicEntityPage } = require('../reviews/public-provenance');
 const { actorMiddleware, crossSite } = require('./common');
 const everywhere = require('../reviews/everywhere');
 
@@ -278,7 +279,7 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
         if (!e) return;
         const p = await svc.page(e, req.actor);
         res.status(200).set('Cache-Control', req.actor.kind === 'anonymous' ? cache.htmlHeaders({ maxAge: 60 }) : cache.htmlHeaders({ private: true })).set('Vary', 'Cookie, Authorization').set('X-Robots-Tag', p.decision.robots)
-            .json({ ...p, decision: { indexable: p.decision.indexable, robots: p.decision.robots, reasons: p.decision.codes } });
+            .json({ ...(p.editor ? p : publicEntityPage(p)), decision: { indexable: p.decision.indexable, robots: p.decision.robots, reasons: p.decision.codes } });
     });
 
     async function discussionFor(e, actor, ip) {
@@ -306,7 +307,7 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
             decision: p.decision, title: e.name, cache: discussion.state === 'ok' || signedIn ? null : 'public', path: svc.entityPath(e),
             styles: ['kit.css'], localStyles: ['css/outcomes.css'],
             description: e.description && !svc.LOCAL_KINDS.has(e.kind) ? e.description
-                : `${e.name}${e.description ? ` (${e.description})` : ''}: ${members.stats.count ? `${members.stats.average} out of 5 from ${members.stats.count} OpenVibe member review${members.stats.count === 1 ? '' : 's'}, ` : ''}review signals${p.sources.length ? ` from ${p.sources.map((s) => s.name || s.key).join(', ')}` : ''}, and every other review site in one place.`,
+                : `${e.name}${e.description ? ` (${e.description})` : ''}: ${members.stats.count ? `${members.stats.average} out of 5 from ${members.stats.count} OpenVibe member review${members.stats.count === 1 ? '' : 's'}, ` : ''}review signals${p.sources.length ? ` from ${p.sources.map((s) => s.name || 'Source').join(', ')}` : ''}, and every other review site in one place.`,
             canonical: p.entity.url, jsonLd: structuredData(p, config, members),
         });
     }
