@@ -33,6 +33,8 @@ const ITEM_RE = /^itm_[0-9A-HJKMNP-TV-Z]{26}$/;
 const ENTITY_ID_RE = /^ent_[0-9A-HJKMNP-TV-Z]{26}$/;
 const SIGNAL_ID_RE = /^sig_[0-9A-HJKMNP-TV-Z]{26}$/;
 const SUMMARY_WORKFLOW = 'reviews.summarize_entity';
+// Reviews requires a person to approve AI summaries. Publishing now makes that hold opt-in.
+const SUMMARY_REVIEW_POLICY = Object.freeze({ requireAiReview: true });
 const MAX_POINTS = 12;
 const MAX_POINT = 600;
 const MAX_OVERVIEW = 6000;
@@ -85,7 +87,7 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
     const { revisions, reviews, redirects, discussions, sequencer } = stores;
     const access = createAccess(config);
     const origin = config.baseUrl;
-    const policy = config.gate;
+    const policy = { ...config.gate, ...SUMMARY_REVIEW_POLICY };
 
     const q = {
         entity: db.prepare('SELECT * FROM review_entities WHERE id = ?'),
@@ -534,7 +536,7 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
         if (review && review.decision === 'rejected') return 'rejected';
         if (summary.published_revision && rev.number < summary.published_revision) return 'superseded';
         if (rev.meta && rev.meta.system) return 'pending_system';
-        if (rec && authorship.needsReview(rec) && !authorship.isReviewed(rec, review)) return 'pending_ai';
+        if (rec && authorship.needsReview(rec, SUMMARY_REVIEW_POLICY) && !authorship.isReviewed(rec, review)) return 'pending_ai';
         return 'draft';
     }
 
@@ -547,7 +549,7 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
         const review = await reviews.latest(summary.id, rev.number);
         if (review && review.decision === 'rejected') return false;
         const rec = rev.meta && rev.meta.authorship;
-        return !(rec && !authorship.canPublish(rec, review).ok);
+        return !(rec && !authorship.canPublish(rec, review, SUMMARY_REVIEW_POLICY).ok);
     }
 
     async function pendingRevisions(summary) {
@@ -1976,7 +1978,7 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
                 const review = await reviews.latest(summary.id, n);
                 if (review && review.decision === 'rejected') fail(409, 'summary.rejected', 'This revision was rejected by an editor');
                 const rec = rev.meta && rev.meta.authorship;
-                if (rec) { const ok = authorship.canPublish(rec, review); if (!ok.ok) fail(409, ok.reason, 'AI-drafted summaries are published only after a person approves them'); }
+                if (rec) { const ok = authorship.canPublish(rec, review, SUMMARY_REVIEW_POLICY); if (!ok.ok) fail(409, ok.reason, 'AI-drafted summaries are published only after a person approves them'); }
                 if (rev.meta && rev.meta.system && !(review && review.decision === 'approved')) fail(409, 'summary.review_required', 'A revision prepared after a source change is published only after an editor approves it');
                 const bad = (await citationState(e.id, rev)).filter((p) => !p.supported);
                 if (bad.length) fail(409, 'summary.unsupported_points', `${bad.length} point(s) cite no live signal of this entity`, { points: bad.map((p) => p.key) });
