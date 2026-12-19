@@ -39,7 +39,7 @@ t('with a key the key file answers text/plain with the key', async () => {
     } finally { await h.stop(); }
 });
 
-t('a draft never pings; a publish pings the page path and the sitemap; a page that only goes noindex is never pinged', async () => {
+t('drafts never ping; publication and withdrawal notify for the proven public URL', async () => {
     // A spy in place of the module's HTTP send: records every pingSoon batch.
     const pings = [];
     const spy = {
@@ -65,8 +65,16 @@ t('a draft never pings; a publish pings the page path and the sitemap; a page th
         pings.length = 0;
         const unpub = await req(h, 'POST', `/api/v1/entities/${e.slug}/summary/unpublish`, { token: editorToken() });
         assert.strictEqual(unpub.status, 200, unpub.text);
-        // The entity page stays (its signals remain) but goes noindex: the chassis pings an indexable
-        // page that appeared or changed, or one Search had that went away — never a noindex page.
-        assert.deepStrictEqual(pings, [], 'a page that stays but goes noindex is never pinged');
+        const withdrawn = await req(h, 'GET', '/e/' + e.slug + '.json');
+        assert.strictEqual(withdrawn.status, 200, withdrawn.text);
+        assert.strictEqual(withdrawn.json.decision.indexable, false, 'the entity stays but is noindex');
+        assert.match(withdrawn.headers.get('x-robots-tag'), /^noindex\b/);
+        assert.strictEqual(withdrawn.json.summary.published, null);
+        // Only its exact previously indexable canonical URL is notified, so crawlers can retire it.
+        assert.deepStrictEqual(pings, ['http://reviews.test/e/portal-2', 'http://reviews.test/sitemap.xml']);
+        pings.length = 0;
+        const repeated = await req(h, 'POST', '/api/v1/entities/' + e.slug + '/summary/unpublish', { token: editorToken() });
+        assert.strictEqual(repeated.status, 409, repeated.text);
+        assert.deepStrictEqual(pings, [], 'an already withdrawn page cannot ping again');
     } finally { await h.stop(); }
 });
