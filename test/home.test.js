@@ -21,7 +21,7 @@ t('an empty site: the hero and its numbers, no record sections', async () => {
     const h = await boot();
     try {
         const text = (await req(h, 'GET', '/')).text;
-        assert.match(text, /<title>OpenVibe\.Reviews: reviews, ratings and public records<\/title>/);
+        assert.match(text, /<title>OpenVibe\.Reviews: employer, restaurant and landlord reviews<\/title>/);
         const desc = /<meta name="description" content="([^"]*)"/.exec(text)[1];
         assert.ok(desc.length <= 160 && /employers, landlords, restaurants/.test(desc), desc);
         assert.strictEqual((text.match(/<h1\b/g) || []).length, 1);
