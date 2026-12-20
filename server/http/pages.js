@@ -32,6 +32,7 @@ const views = require('../render/views');
 const { ratingForStructuredData } = require('../reviews/aggregate');
 const { publicEntityPage } = require('../reviews/public-provenance');
 const { actorMiddleware, crossSite } = require('./common');
+const { createTermsClient } = require('../reviews/terms');
 const everywhere = require('../reviews/everywhere');
 
 // The front page in search results and share cards (≤ 160 characters).
@@ -101,6 +102,8 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
     router.use(actorMiddleware(viewers, { services: false }));
 
     const origin = new URL(config.baseUrl).origin;
+    // /glossary's registry read (server/reviews/terms.js): TTL-cached, stale-on-error.
+    const termsClient = createTermsClient({ networkUrl: config.networkUrl });
     // Cross-site form posts are refused (the session cookie is SameSite=Lax as well).
     router.use((req, res, next) => {
         if (req.method !== 'POST' || !crossSite(req, origin)) return next();
@@ -269,6 +272,17 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
         });
     }));
     router.get('/about', (req, res) => send(req, res, 200, views.aboutPage(), { title: 'How it works', robots: 'index, follow', cache: 'public', active: 'about' }));
+    // /glossary (plan-link-graph-1218 piece 7): the network term registry rendered as this site's own
+    // glossary page. The client serves its last good entry on a failed refresh; with nothing cached a
+    // registry outage answers an honest 503 instead of inventing terms.
+    router.get('/glossary', wrap(async (req, res) => {
+        let data;
+        try { data = await termsClient.list(); }
+        catch { return errorPage(req, res, 503, 'Glossary unavailable', 'The network term registry could not be read just now. Please try again in a few minutes.'); }
+        const jsonLd = [{ '@context': 'https://schema.org', '@type': 'ItemList', name: 'OpenVibe glossary', url: `${origin}/glossary`, numberOfItems: data.terms.length,
+            itemListElement: data.terms.slice(0, 50).map((term, i) => ({ '@type': 'ListItem', position: i + 1, name: term.label, url: term.url })) }];
+        return send(req, res, 200, views.glossaryPage(data), { title: 'Glossary', robots: 'index, follow', cache: 'public', path: '/glossary', jsonLd });
+    }));
     router.get('/search', async (req, res) => {
         const query = String(req.query.q || '').slice(0, 200);
         send(req, res, 200, views.searchPage({ query, results: query ? await svc.search(query) : [] }), { title: query ? `Search: ${query}` : 'Search', robots: 'noindex, follow', query });
