@@ -18,8 +18,8 @@ const { escapeHtml: esc } = require('openvibe-publishing/ssr');
 
 const SITE_NAME = 'OpenVibe.Reviews';
 const NETWORK_URL = 'https://openvibe.network';
-const SITE_SUMMARY = 'Review signals from named sources (via OpenVibe.Sources) resolved to entities, with provenance for every number, aggregates that exist only when signals do, and editor-reviewed summaries.';
-const DEFAULT_DESCRIPTION = 'OpenVibe.Reviews: review signals gathered from named sources, with provenance for every number and no rating without source data. Part of the OpenVibe network.';
+const SITE_SUMMARY = 'Reviews and ratings for employers, landlords, restaurants and hosts, resolved from named sources to the right entity, with provenance for every number, aggregates only when signals exist, and editor-reviewed summaries.';
+const DEFAULT_DESCRIPTION = 'Reviews and ratings for employers, landlords, restaurants and hosts — every score with its source, provenance and history. Part of the OpenVibe network.';
 const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
 
 const hashes = new Map();
@@ -76,7 +76,9 @@ function renderPage(o) {
     const { config } = o;
     if (!o.robots && !o.decision) throw new TypeError('renderPage needs explicit robots (or the gate decision)');
     // The front page's title says what the site is (search results show it); every other page is "<page> · OpenVibe.Reviews".
-    const title = o.title ? `${o.title} · ${SITE_NAME}` : o.path === '/' ? `${SITE_NAME}: reviews, ratings and public records` : SITE_NAME;
+    // The site suffix is appended only when the whole title fits the 60-char budget the shared head enforces:
+    // a long entity name keeps its full name instead of a clipped suffix.
+    const title = o.title ? (o.title.length + SITE_NAME.length + 3 <= 60 ? `${o.title} · ${SITE_NAME}` : o.title) : o.path === '/' ? `${SITE_NAME}: employer, restaurant and landlord reviews` : SITE_NAME;
     const feedLinks = [
         seo.feedLinkTags({ rss: '/feed.xml', title: `${SITE_NAME}: published summaries (RSS)` }),
         seo.feedLinkTags({ atom: '/feed.atom', title: `${SITE_NAME}: published summaries (Atom)` }),

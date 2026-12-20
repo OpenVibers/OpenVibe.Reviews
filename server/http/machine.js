@@ -151,7 +151,7 @@ curl -fsS -H "Accept: text/markdown" "${origin}/" | head -20
             markdown: true,
             base: origin,
             sections: [
-                { title: 'Start here', links: [{ title: 'Entities', url: `${origin}/` }, { title: 'How it works', url: `${origin}/about` }] },
+                { title: 'Start here', links: [{ title: 'Entities', url: `${origin}/`, note: 'every reviewed employer, landlord, restaurant and host, with sources' }, { title: 'How it works', url: `${origin}/about`, note: 'where each number came from, and how the scores are worked out' }] },
                 { title: 'API and agents', links: [
                     { title: 'OpenAPI 3.1 document', url: `${origin}/openapi.json`, note: 'the public Reviews API' },
                     { title: 'Agent descriptor', url: `${origin}/.well-known/agent.json`, note: 'API, OpenAPI, docs and policy' },
