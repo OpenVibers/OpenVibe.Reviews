@@ -206,6 +206,18 @@ t('/llms-full.txt carries only indexable reviews and the home page an AI summary
         const home = await req(h, 'GET', '/');
         assert.match(home.text, /<meta name="ai-summary" content="Reviews and ratings for employers/);
         assert.match(home.text, /"@type":"WebPage"/, 'the home WebPage JSON-LD');
+        // Parity: the JSON-LD descriptions, the ai-summary meta and the llms.txt summary line are one text.
+        const { SITE_SUMMARY } = require('../server/render/layout');
+        const blocks = jsonLd(home.text).flatMap((b) => (b['@graph'] || [b]));
+        for (const type of ['WebSite', 'WebPage']) {
+            const node = blocks.find((b) => b['@type'] === type);
+            assert.ok(node, `${type} JSON-LD node present`);
+            assert.strictEqual(node.description, SITE_SUMMARY, `${type} description is the shared summary`);
+        }
+        const aiSummary = (home.text.match(/<meta name="ai-summary" content="([^"]*)"/) || [])[1];
+        assert.strictEqual(aiSummary, SITE_SUMMARY, 'ai-summary meta is the shared summary');
+        const llms = await req(h, 'GET', '/llms.txt');
+        assert.ok(llms.text.includes(`> ${SITE_SUMMARY}`), 'llms.txt summary line is the shared summary');
     } finally { await h.stop(); }
 });
 
