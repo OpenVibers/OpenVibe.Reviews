@@ -73,6 +73,13 @@ const page = (o) => String(renderPage({ config, robots: 'index, follow', actor: 
         });
     } finally { await h.stop(); }
 
+    await check('the AI summary fits 160 with the no-signal qualifier intact', async () => {
+        assert.ok(SITE_SUMMARY.length <= 160, `ai-summary too long (${SITE_SUMMARY.length})`);
+        assert.ok(SITE_SUMMARY.includes('aggregates only when signals exist'), 'qualifier present in the summary');
+        const html = page({ path: '/', summary: SITE_SUMMARY });
+        assert.strictEqual(metaOf(html, 'ai-summary'), SITE_SUMMARY, 'served ai-summary meta is the full summary, unclipped');
+    });
+
     if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
     console.log('\nall passed');
 })().catch((e) => { console.error(e); process.exit(1); });
