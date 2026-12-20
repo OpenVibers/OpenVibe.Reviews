@@ -42,3 +42,33 @@ t('newest published member review is listed anonymously; a removed one is not; E
         assert.strictEqual(again.status, 304);
     } finally { await h.stop(); }
 });
+
+t('withdrawal after syndication: removed, deactivated and erased reviews leave the list by id', async () => {
+    const h = await boot();
+    try {
+        const e = await createEntity(h, { name: 'Half-Life 2', kind: 'game' });
+        const now = Date.now();
+        const insert = (id, author, title, ago) => h.db.prepare(
+            `INSERT INTO review_member_reviews (id, entity_id, author, author_name, rating, title, body, relation, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?)`,
+        ).run(id, e.id, author, 'Feed Author', 5, title, 'words', null, now - ago, now - ago);
+        await insert('rev_feed00000000000000000011', 'usr_feedauthor000000000009', 'Oldest praise', 3 * 86_400_000);
+        await insert('rev_feed00000000000000000012', 'usr_feedauthor000000000008', 'Middle praise', 2 * 86_400_000);
+        await insert('rev_feed00000000000000000013', 'usr_feedauthor000000000007', 'Newest praise', 86_400_000);
+        const ids = async () => (await req(h, 'GET', '/api/v1/feed/public')).json.items.map((i) => i.id).sort();
+        assert.deepStrictEqual(await ids(), ['rev_feed00000000000000000011', 'rev_feed00000000000000000012', 'rev_feed00000000000000000013']);
+        // Middle-of-window takedown (author/editor removal flips status): only that id leaves.
+        h.db.prepare("UPDATE review_member_reviews SET status = 'removed' WHERE id = 'rev_feed00000000000000000012'").run();
+        assert.deepStrictEqual(await ids(), ['rev_feed00000000000000000011', 'rev_feed00000000000000000013'], 'middle review retracts by id');
+        // The oldest entry leaving moves the window's lower bound: it must still leave.
+        h.db.prepare("UPDATE review_member_reviews SET status = 'removed' WHERE id = 'rev_feed00000000000000000011'").run();
+        assert.deepStrictEqual(await ids(), ['rev_feed00000000000000000013'], 'oldest review retracts');
+        // Entity deactivation drops its remaining reviews from the syndicated list.
+        h.db.prepare("UPDATE review_entities SET state = 'deleted' WHERE id = ?").run(e.id);
+        assert.deepStrictEqual(await ids(), [], 'deactivated entity syndications retract');
+        // Erasure deletes the rows outright; nothing resurrects.
+        h.db.prepare("UPDATE review_entities SET state = 'active' WHERE id = ?").run(e.id);
+        h.db.prepare('DELETE FROM review_member_reviews WHERE author = ?').run('usr_feedauthor000000000007');
+        assert.deepStrictEqual(await ids(), [], 'erased reviews stay gone');
+    } finally { await h.stop(); }
+});
