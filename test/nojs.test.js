@@ -217,8 +217,14 @@ t('/llms-full.txt carries only indexable reviews and the home page an AI summary
         const aiSummary = (home.text.match(/<meta name="ai-summary" content="([^"]*)"/) || [])[1];
         assert.strictEqual(aiSummary, SITE_SUMMARY, 'ai-summary meta is the shared summary');
         const llms = await req(h, 'GET', '/llms.txt');
-        const summaryLine = new RegExp(`^> ${SITE_SUMMARY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm');
-        assert.match(llms.text, summaryLine, 'llms.txt summary line is the shared summary, in its own line');
+        // The quote belongs in the introduction, immediately after the title — a matching
+        // quote buried under Optional (or duplicated there) must fail, not pass on includes.
+        const llmsLines = llms.text.split('\n');
+        const titleIdx = llmsLines.findIndex((l) => l.startsWith('# '));
+        assert.ok(titleIdx >= 0, 'llms.txt opens with its title');
+        const introLine = llmsLines.slice(titleIdx + 1).find((l) => l.trim() !== '');
+        assert.strictEqual(introLine, `> ${SITE_SUMMARY}`, 'llms.txt introduction line right after the title is the shared summary');
+        assert.strictEqual(llmsLines.filter((l) => l === `> ${SITE_SUMMARY}`).length, 1, 'the shared summary quote appears once, in the introduction');
     } finally { await h.stop(); }
 });
 
