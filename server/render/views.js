@@ -14,6 +14,7 @@ const glyphs = require('openvibe-shared/glyphs');
 const kit = require('openvibe-shared/kit');
 // The short home (the owner's rule, 2026-10-30): pick blocks and folds.
 const { pickBlock, foldBlock } = require('./short');
+const { SITE_SUMMARY } = require('./layout');
 // Per-source counts on an entity page use the same method as the page's aggregate.
 const { computeAggregate } = require('../reviews/aggregate');
 
@@ -437,7 +438,7 @@ ${raw(foldBlock({ id: 'faq', head: '<h2 id="rv-faq-h">Questions</h2>', html: htm
 
 /** The front page's structured data: the site and its search, the scored pages as an ItemList, the questions shown. */
 function homeJsonLd({ base, entities }) {
-    const out = [{ '@context': 'https://schema.org', '@type': 'WebSite', name: 'OpenVibe.Reviews', url: `${base}/`,
+    const out = [{ '@context': 'https://schema.org', '@type': 'WebSite', name: 'OpenVibe.Reviews', url: `${base}/`, description: SITE_SUMMARY,
         potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: `${base}/search?q={search_term_string}` }, 'query-input': 'required name=search_term_string' } }];
     if (entities.length) out.push({ '@context': 'https://schema.org', '@type': 'ItemList', name: 'Scores from sources on OpenVibe.Reviews', numberOfItems: entities.length, itemListElement: entities.map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.entity.name, url: `${base}${epath(x.entity)}` })) });
     out.push({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: HOME_FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) });

@@ -217,7 +217,8 @@ t('/llms-full.txt carries only indexable reviews and the home page an AI summary
         const aiSummary = (home.text.match(/<meta name="ai-summary" content="([^"]*)"/) || [])[1];
         assert.strictEqual(aiSummary, SITE_SUMMARY, 'ai-summary meta is the shared summary');
         const llms = await req(h, 'GET', '/llms.txt');
-        assert.ok(llms.text.includes(`> ${SITE_SUMMARY}`), 'llms.txt summary line is the shared summary');
+        const summaryLine = new RegExp(`^> ${SITE_SUMMARY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm');
+        assert.match(llms.text, summaryLine, 'llms.txt summary line is the shared summary, in its own line');
     } finally { await h.stop(); }
 });
 
