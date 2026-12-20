@@ -8,7 +8,7 @@
 const assert = require('assert');
 const http = require('http');
 const { boot, req, suite } = require('./helpers');
-const { createTermsClient, cleanTerm } = require('../server/reviews/terms');
+const { createTermsClient, cleanTerm, MAX_ALIASES } = require('../server/reviews/terms');
 const views = require('../server/render/views');
 
 const TERMS = {
@@ -54,6 +54,42 @@ t('cleanTerm and the TTL client: filter, cache, stale-on-error, propagate-with-n
     await assert.rejects(empty.list(), /down/);
     const badStatus = createTermsClient({ networkUrl: 'https://network.test', fetchImpl: async () => jsonRes({}, false, 503) });
     await assert.rejects(badStatus.list(), /503/);
+});
+
+t('bounds: oversized answers and over-count lists never reach parsing or the page', async () => {
+    const enc = new TextEncoder();
+    const streamRes = (parts, headers = {}) => ({
+        ok: true, status: 200,
+        headers: { get: (k) => (k.toLowerCase() in headers ? headers[k.toLowerCase()] : null) },
+        body: { getReader: () => { let i = 0; return {
+            read: async () => (i < parts.length ? { done: false, value: enc.encode(parts[i++]) } : { done: true }),
+            cancel: async () => {},
+        }; } },
+    });
+    // Byte bound mid-stream: parts cross the cap before any JSON parsing happens.
+    const small = createTermsClient({ networkUrl: 'https://network.test', maxBytes: 64, fetchImpl: async () => streamRes(['{"version":"v1","terms":[', 'x'.repeat(200)]) });
+    await assert.rejects(small.list(), /oversized/, 'a streamed answer over the byte bound is refused');
+    // Content-length fast-fail: refused without reading the body.
+    let read = false;
+    const heady = createTermsClient({ networkUrl: 'https://network.test', maxBytes: 64, fetchImpl: async () => { const r = streamRes(['{}'], { 'content-length': '999999' }); const orig = r.body.getReader; r.body.getReader = () => { read = true; return orig(); }; return r; } });
+    await assert.rejects(heady.list(), /oversized/);
+    assert.equal(read, false, 'an oversized content-length never opens the body');
+    // An oversized refresh with a warm cache serves the last good entry, like any failed refresh.
+    let now = 1000000;
+    let big = false;
+    const warm = createTermsClient({ networkUrl: 'https://network.test', ttlMs: 1000, maxBytes: 1000, now: () => now,
+        fetchImpl: async () => (big ? streamRes(['{"terms":[' + 'x'.repeat(2000) + ']}']) : jsonRes(TERMS)) });
+    assert.equal((await warm.list()).terms.length, 2);
+    big = true; now += 2000;
+    assert.equal((await warm.list()).terms.length, 2, 'oversized refresh falls back to the last good entry');
+    // Term-count bound: a list over the cap is a bad registry answer, refused whole.
+    const many = { version: 'v1', terms: [1, 2, 3].map((i) => ({ id: `t${i}`, label: `T${i}`, url: `https://x${i}.live/`, kind: 'concept' })) };
+    const capped = createTermsClient({ networkUrl: 'https://network.test', maxTerms: 2, fetchImpl: async () => jsonRes(many) });
+    await assert.rejects(capped.list(), /over the 2 bound/, 'a term list over the count bound is refused');
+    // Alias-count bound: extras are dropped per term, the term itself survives.
+    const aliased = cleanTerm({ label: 'X', url: 'https://x.live/', aliases: Array.from({ length: MAX_ALIASES + 5 }, (_, i) => `a${i}`) });
+    assert.equal(aliased.aliases.length, MAX_ALIASES, 'aliases are capped per term');
+    assert.equal(aliased.aliases[MAX_ALIASES - 1], `a${MAX_ALIASES - 1}`);
 });
 
 t('glossaryPage: kind order, escaping, aliases, version, empty state', async () => {
