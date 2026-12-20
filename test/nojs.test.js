@@ -206,6 +206,25 @@ t('/llms-full.txt carries only indexable reviews and the home page an AI summary
         const home = await req(h, 'GET', '/');
         assert.match(home.text, /<meta name="ai-summary" content="Reviews and ratings for employers/);
         assert.match(home.text, /"@type":"WebPage"/, 'the home WebPage JSON-LD');
+        // Parity: the JSON-LD descriptions, the ai-summary meta and the llms.txt summary line are one text.
+        const { SITE_SUMMARY } = require('../server/render/layout');
+        const blocks = jsonLd(home.text).flatMap((b) => (b['@graph'] || [b]));
+        for (const type of ['WebSite', 'WebPage']) {
+            const node = blocks.find((b) => b['@type'] === type);
+            assert.ok(node, `${type} JSON-LD node present`);
+            assert.strictEqual(node.description, SITE_SUMMARY, `${type} description is the shared summary`);
+        }
+        const aiSummary = (home.text.match(/<meta name="ai-summary" content="([^"]*)"/) || [])[1];
+        assert.strictEqual(aiSummary, SITE_SUMMARY, 'ai-summary meta is the shared summary');
+        const llms = await req(h, 'GET', '/llms.txt');
+        // The quote belongs in the introduction, immediately after the title — a matching
+        // quote buried under Optional (or duplicated there) must fail, not pass on includes.
+        const llmsLines = llms.text.split('\n');
+        const titleIdx = llmsLines.findIndex((l) => l.startsWith('# '));
+        assert.ok(titleIdx >= 0, 'llms.txt opens with its title');
+        const introLine = llmsLines.slice(titleIdx + 1).find((l) => l.trim() !== '');
+        assert.strictEqual(introLine, `> ${SITE_SUMMARY}`, 'llms.txt introduction line right after the title is the shared summary');
+        assert.strictEqual(llmsLines.filter((l) => l === `> ${SITE_SUMMARY}`).length, 1, 'the shared summary quote appears once, in the introduction');
     } finally { await h.stop(); }
 });
 
