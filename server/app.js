@@ -43,7 +43,7 @@ function lagged(read, initial) {
     };
 }
 
-function createApp({ config, telemetry = null, svc, viewers, platform, sources, sync, keys, db, log = console, rateLimits = true, fetchImpl = globalThis.fetch, limitsNow = null, indexnow = null, accountData = null, accountSend = null }) {
+function createApp({ config, telemetry = null, svc, viewers, platform, sources, sync, keys, db, log = console, rateLimits = true, fetchImpl = globalThis.fetch, limitsNow = null, indexnow = null, accountData = null, accountSend = null, analytics = undefined }) {
     const app = express();
     // GET /openapi.json (SEO-3): this service's public API as OpenAPI 3.1, generated from the contracts
     // (openvibe-contracts); the operations they mark internal-only are left out.
@@ -75,6 +75,12 @@ function createApp({ config, telemetry = null, svc, viewers, platform, sources, 
     const valkey = config.valkey.url ? require('openvibe-sdk/valkey').createValkey({ url: config.valkey.url, prefix: config.valkey.prefix, log }) : null;
     const metrics = require('openvibe-shared/metrics').instrument(app, { service: 'reviews', release: release.release });
     if (telemetry) app.use(telemetry.middleware());   // request telemetry (server/index.js)
+    // Server request analytics to Network's P1 ingest (server/analytics.js, plan-analytics-1219 P1):
+    // created once at boot from ANALYTICS_INGEST_URL. Unset (tests, drills, not yet turned on) → null,
+    // nothing mounted, nothing sent. `analytics: null` from a caller disables it outright.
+    const analyticsCollector = analytics === undefined ? require('./analytics').createAnalyticsCollector({ config, fetchImpl, log }) : analytics;
+    if (analyticsCollector) app.use(analyticsCollector);
+    app.locals.analytics = analyticsCollector;
     metrics.registry.gauge({
         name: 'reviews_event_outbox', help: 'Events in the outbox by state', labelNames: ['state'],
         collect: lagged(async () => [{ labels: { state: 'pending' }, value: await platform.outbox.pending() }, { labels: { state: 'rejected' }, value: await platform.outbox.rejected() }], []),
