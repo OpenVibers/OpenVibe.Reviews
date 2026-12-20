@@ -204,7 +204,7 @@ t('/llms-full.txt carries only indexable reviews and the home page an AI summary
         assert.ok(Buffer.byteLength(full.text) <= 512 * 1024, 'stays within maxBytes');
 
         const home = await req(h, 'GET', '/');
-        assert.match(home.text, /<meta name="ai-summary" content="Review signals from named sources/);
+        assert.match(home.text, /<meta name="ai-summary" content="Reviews and ratings for employers/);
         assert.match(home.text, /"@type":"WebPage"/, 'the home WebPage JSON-LD');
     } finally { await h.stop(); }
 });
