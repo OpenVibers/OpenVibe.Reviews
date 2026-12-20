@@ -166,6 +166,28 @@ function createApp({ config, telemetry = null, svc, viewers, platform, sources, 
     });
     app.get('/api/ready', ready.handler);
 
+    // The site's own feed list (openvibe-shared/feed-source; plan §10c feed coverage v2): Network's one
+    // reader polls GET /api/v1/feed/public on every open site. The list is the newest published member
+    // reviews under the same rules as the home page (svc.recentMemberReviews: published reviews of
+    // active entities only). Mounted before the API router, which answers its own 404 for paths it
+    // does not know.
+    {
+        const { createFeedSource, FEED_PATH } = require('openvibe-shared/feed-source');
+        app.get(FEED_PATH, createFeedSource({
+            site: 'reviews', siteName: 'Reviews', origin: 'https://openvibe.reviews',
+            list: async ({ limit }) => {
+                const rows = await svc.recentMemberReviews(limit);
+                return rows.map((r) => ({
+                    id: r.id, type: 'review', kind: 'post',
+                    title: r.title || `Review of ${r.entity.name}`,
+                    text: r.body || undefined,
+                    url: `https://openvibe.reviews/e/${r.entity.slug}`,
+                    actor: r.author_name ? { name: r.author_name } : undefined,
+                    at: r.created_at,
+                }));
+            },
+        }));
+    }
     app.use('/api/', limiter(60000, 300));
     app.use('/api/v1/entities/:ref/corrections', limiter(60 * 60000, 20));
     // Per-actor limits (http/actor-limits.js) on /api/v1 and the forms, counted once each router resolved
