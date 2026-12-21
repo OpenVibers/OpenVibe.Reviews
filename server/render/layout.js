@@ -18,7 +18,7 @@ const { escapeHtml: esc } = require('openvibe-publishing/ssr');
 
 const SITE_NAME = 'OpenVibe.Reviews';
 const NETWORK_URL = 'https://openvibe.network';
-const SITE_SUMMARY = 'Reviews and ratings for employers, landlords, restaurants and hosts, resolved from named sources to the right entity, with provenance for every number, aggregates only when signals exist, and editor-reviewed summaries.';
+const SITE_SUMMARY = 'Reviews and ratings for employers, landlords, restaurants and hosts — from named sources, with provenance; aggregates only when signals exist.';
 const DEFAULT_DESCRIPTION = 'Reviews and ratings for employers, landlords, restaurants and hosts — every score with its source, provenance and history. Part of the OpenVibe network.';
 const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
 
