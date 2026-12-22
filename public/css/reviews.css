@@ -138,6 +138,9 @@ code { overflow-wrap: anywhere; }
 .rv-mine-rate { color: #f5b301; letter-spacing: 1px; }
 .rv-mine-title { min-width: 0; overflow-wrap: anywhere; }
 .rv-mine-row time { color: var(--rv-muted, #8b98ad); font-size: .85em; }
+.rv-mine-del { display: inline; margin-left: auto; }
+.rv-mine-del button { min-height: 44px; }
+.rv-mine-note { margin-top: 12px; }
 .rv-form textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; }
 .rv-link-button { background: none; border: 0; padding: 0; color: var(--rv-accent); font-weight: 500; cursor: pointer; text-decoration: underline; }
 .rv-elsewhere, .rv-kind-list, .rv-recent { list-style: none; margin: 0; padding: 0; }
