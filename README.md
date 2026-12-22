@@ -293,7 +293,7 @@ by editors; signals arrive only from Sources.
 - OpenVibe.AI — optional, proposes summaries through `reviews.summary.propose`
 - OpenVibe.Search — consumes the index events
 - PostgreSQL 18 and Valkey 9 (OpenVibe.Host `roles/data/`, ADR-035): every read and write is async through `openvibe-sdk/db`; Valkey holds the per-actor limit counters (optional)
-- packages: openvibe-publishing v1.12.3, openvibe-contracts v0.107.0, openvibe-shared v4.179.0, openvibe-sdk v0.234.0
+- packages: openvibe-publishing v1.12.3, openvibe-contracts v0.107.0, openvibe-shared v4.179.0, openvibe-sdk v0.236.0
 
 ## Capabilities
 
@@ -325,6 +325,7 @@ Other services call Reviews with `reviews.summary.propose` (OpenVibe.AI) or `rev
 - **a correction yields a public revision**: accepting a request (or an editor correcting on their own) creates a new immutable revision with the correction note, the page shows the corrected text and the revision history with the note without JavaScript, the old revision stays readable, Search/JSON-LD/feeds/events follow it, the request's text and sender never reach a public surface, a rejection creates nothing, and only an editor who is a person decides (`corrections.test.js`)
 - deterministic resolution; a name alone never resolves; permissions and capabilities enforced (`resolution.test.js`)
 - the threat review's fixes: cross-site writes refused on pages and on the cookie-authenticated API, the correction queue's per-person allowance, bounded audit text, editor ids hidden from readers, ratings in words refused in AI text, out-of-scale source ratings not counted (`threat.test.js`; see [docs/threat-review.md](docs/threat-review.md))
+- **an account export names every file the row limit cut**: each of Reviews' own export files (`reviews.json`, `ratings-from-other-sites.json`, `added-to-review.json`, `corrections.json`, `aliases.json`, `links.json`, `summary-drafts.json`) keeps at most the SDK's 5,000 rows, newest first with the record id breaking a tie, and reads one row more to know; a cut file joins the part's `truncated` list, so the person's README says which file is incomplete. Exactly 5,000 rows is complete; other people's rows never count; a section that fails to read sends no part, so the export is retried (`account-data-cap.test.js`)
 - every event validates as `events.event-envelope@1` and every index document as `search.index-document@1`; proposals validate against the contracts schemas; nothing seeded (`signals.test.js`, `proposals.test.js`)
 
 Demonstrated on production (2026-10-15): the deployed Sources runs 19 enabled review sources, and their items reach
@@ -388,7 +389,7 @@ Part of the [OpenVibe network](https://openvibe.network). Built in the open by [
 
 <!-- versions:start -->
 - openvibe-contracts: v0.484.0
-- openvibe-sdk: v0.234.0
+- openvibe-sdk: v0.236.0
 - openvibe-shared: v4.487.0
 - openvibe-publishing: v1.12.3
 <!-- versions:end -->
