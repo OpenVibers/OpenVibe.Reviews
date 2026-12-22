@@ -131,20 +131,4 @@ function computeAggregate(signals, { exclusions = { sources: new Map(), signals:
     };
 }
 
-/**
- * schema.org AggregateRating fields for an aggregate, or null. The rating component wins; a
- * recommendation share is expressed as a 0–100 value with its real count.
- */
-function ratingForStructuredData(result) {
-    if (!result) return null;
-    const r = result.components.rating;
-    if (r && r.count > 0) {
-        if (r.on_scale) return { value: r.on_scale.value, best: r.on_scale.best, worst: r.on_scale.worst, count: r.count };
-        return { value: r.percent, best: 100, worst: 0, count: r.count };
-    }
-    const c = result.components.recommendation;
-    if (c && c.total > 0) return { value: c.percent, best: 100, worst: 0, count: c.total };
-    return null;
-}
-
-module.exports = { computeAggregate, ratingForStructuredData, hashOf, stable, METHOD };
+module.exports = { computeAggregate, hashOf, stable, METHOD };

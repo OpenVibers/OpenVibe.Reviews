@@ -166,10 +166,13 @@ merge/split, item resolution, trust decisions, corrections) — all plain form p
 Old slugs 301, merged entities 301, deleted ones 410.
 
 **Structured data and discovery.** JSON-LD `Product` / `VideoGame` / `SoftwareApplication` / … with
-`AggregateRating`, and a `Review` for a summary, are emitted **only when the aggregate exists** (i.e.
-real signals back it); without signals the page carries breadcrumbs only (tested). A recommendation
-share is expressed as `ratingValue` 0–100 with `bestRating: 100` and the real count; a summary's
-`Review` never has a `reviewRating`. The openvibe-publishing v1.12.3 gate decides robots per entity
+`AggregateRating` is emitted **only for the OpenVibe members' own reviews** on the page (1–5, their
+average and real count). A score read from a source (a Steam share of the reviews read, a shop's
+rating) is shown on the page with its source named but is never published as the page's
+`AggregateRating`: it is another site's number over a sample, and search engines' review-snippet rules
+forbid marking up ratings gathered from other websites. A `Review` for a published summary is emitted
+while real signals or members' reviews back the page; without either, breadcrumbs only (tested). A
+summary's `Review` never has a `reviewRating`. The openvibe-publishing v1.12.3 gate decides robots per entity
 (no live signal → `unsourced`, summary under the word minimum → `thin`, unsupported points →
 `unsupported_claims`, unreviewed AI → hidden); sitemaps list indexable entities only, Atom/JSON feeds
 list published summaries, `robots.txt` and `llms.txt` are served, and Search receives
@@ -293,7 +296,7 @@ by editors; signals arrive only from Sources.
 - OpenVibe.AI — optional, proposes summaries through `reviews.summary.propose`
 - OpenVibe.Search — consumes the index events
 - PostgreSQL 18 and Valkey 9 (OpenVibe.Host `roles/data/`, ADR-035): every read and write is async through `openvibe-sdk/db`; Valkey holds the per-actor limit counters (optional)
-- packages: openvibe-publishing v1.12.3, openvibe-contracts v0.107.0, openvibe-shared v4.179.0, openvibe-sdk v0.226.0
+- packages: openvibe-publishing v1.12.3, openvibe-contracts v0.107.0, openvibe-shared v4.179.0, openvibe-sdk v0.236.0
 
 ## Capabilities
 
@@ -315,7 +318,7 @@ Other services call Reviews with `reviews.summary.propose` (OpenVibe.AI) or `rev
 ## Acceptance (tested in `test/`)
 
 - **no aggregate without signals**: `null`, no aggregate row, and it disappears again (as a recorded revision) when the last signal is withdrawn (`signals.test.js`, `aggregate.test.js`)
-- **AggregateRating JSON-LD absent without signals**, present with the real value and count while signals back it, gone after removal (`nojs.test.js`)
+- **AggregateRating JSON-LD only from members' reviews**: a source's rating or Steam share stays on the page but never becomes the page's AggregateRating; members' average and count do (`nojs.test.js`)
 - **merge → split round trip exact**: attribution, aliases and aggregates restored; merge/split audited and evented (`merge.test.js`)
 - **source removal changes the next aggregate** (webhook and pull paths); an item update supersedes its signal (`signals.test.js`)
 - **AI text never yields a rating**: rating fields and rating text refused; an AI draft is never published, shown, fed or indexed before a person approves it (`summaries.test.js`)
@@ -325,6 +328,7 @@ Other services call Reviews with `reviews.summary.propose` (OpenVibe.AI) or `rev
 - **a correction yields a public revision**: accepting a request (or an editor correcting on their own) creates a new immutable revision with the correction note, the page shows the corrected text and the revision history with the note without JavaScript, the old revision stays readable, Search/JSON-LD/feeds/events follow it, the request's text and sender never reach a public surface, a rejection creates nothing, and only an editor who is a person decides (`corrections.test.js`)
 - deterministic resolution; a name alone never resolves; permissions and capabilities enforced (`resolution.test.js`)
 - the threat review's fixes: cross-site writes refused on pages and on the cookie-authenticated API, the correction queue's per-person allowance, bounded audit text, editor ids hidden from readers, ratings in words refused in AI text, out-of-scale source ratings not counted (`threat.test.js`; see [docs/threat-review.md](docs/threat-review.md))
+- **an account export names every file the row limit cut**: each of Reviews' own export files (`reviews.json`, `ratings-from-other-sites.json`, `added-to-review.json`, `corrections.json`, `aliases.json`, `links.json`, `summary-drafts.json`) keeps at most the SDK's 5,000 rows, newest first with the record id breaking a tie, and reads one row more to know; a cut file joins the part's `truncated` list, so the person's README says which file is incomplete. Exactly 5,000 rows is complete; other people's rows never count; a section that fails to read sends no part, so the export is retried (`account-data-cap.test.js`)
 - every event validates as `events.event-envelope@1` and every index document as `search.index-document@1`; proposals validate against the contracts schemas; nothing seeded (`signals.test.js`, `proposals.test.js`)
 
 Demonstrated on production (2026-10-15): the deployed Sources runs 19 enabled review sources, and their items reach
@@ -387,8 +391,8 @@ placeholder is never counted as an implemented service.
 Part of the [OpenVibe network](https://openvibe.network). Built in the open by [OpenVibers](https://github.com/OpenVibers).
 
 <!-- versions:start -->
-- openvibe-contracts: v0.484.0
-- openvibe-sdk: v0.226.0
-- openvibe-shared: v4.486.0
+- openvibe-contracts: v0.487.0
+- openvibe-sdk: v0.236.0
+- openvibe-shared: v4.490.0
 - openvibe-publishing: v1.12.3
 <!-- versions:end -->
