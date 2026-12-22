@@ -180,7 +180,7 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
     // /review: name what you want to review (found, or added by you), then write about it on its page.
     router.get('/mine', wrap(async (req, res) => {
         if (!req.actor.subject) return needSignIn(req, res, 'Sign in with your OpenVibe account to see the reviews you wrote.');
-        send(req, res, 200, views.myReviewsPage({ list: await svc.myMemberReviews(req.actor) }), {
+        send(req, res, 200, views.myReviewsPage({ list: await svc.myMemberReviews(req.actor), deleted: !!req.query.deleted }), {
             title: 'My reviews', robots: 'noindex, nofollow', active: 'mine',
         });
     }));
@@ -218,8 +218,10 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
         const e = await locate(req, res, `/reviews/${req.params.id}/remove`);
         if (!e) return;
         if (!req.actor.subject) return needSignIn(req, res, 'Sign in with your OpenVibe account.');
-        await svc.removeMemberReview(req.params.id, req.actor, (req.body || {}).reason);
-        res.redirect(303, `${svc.entityPath(e)}#member-reviews`);
+        const done = await svc.removeMemberReview(req.params.id, req.actor, (req.body || {}).reason);
+        // Plan 208: the author hears that their own delete took; from My reviews they go back there.
+        if (done.by === 'author' && (req.body || {}).back === 'mine') return res.redirect(303, '/mine?deleted=1');
+        res.redirect(303, `${svc.entityPath(e)}${done.by === 'author' ? '?deleted=1' : ''}#member-reviews`);
     }));
     // /save: the rating another site's page shows, brought by a member (the Companion fills the query in).
     const saveValues = (src) => {
@@ -303,7 +305,7 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
         const seen = await svc.seenRatings(e);
         const records = await svc.records(e);
         const signedIn = !!req.actor.subject;
-        send(req, res, status, views.entityPage(p, { discussion, actor: req.actor, flash: req.query.saved ? 'Saved.' : null, members, elsewhere, seen, records, reviewError, reviewValues }), {
+        send(req, res, status, views.entityPage(p, { discussion, actor: req.actor, flash: req.query.saved ? 'Saved.' : req.query.deleted ? 'Your review is deleted. No one sees it now.' : null, members, elsewhere, seen, records, reviewError, reviewValues }), {
             decision: p.decision, title: e.name, cache: discussion.state === 'ok' || signedIn ? null : 'public', path: svc.entityPath(e),
             styles: ['kit.css'], localStyles: ['css/outcomes.css'],
             description: e.description && !svc.LOCAL_KINDS.has(e.kind) ? e.description

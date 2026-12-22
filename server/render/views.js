@@ -323,14 +323,20 @@ ${d.violations.length ? html`<ul class="rv-violations">${d.violations.map((v) =>
 }
 
 /** /review: name what to review; found, or added by the member. */
-/** /mine: the reviews you wrote (UI note #263, 12-08: no way to list your own contributions). */
-function myReviewsPage({ list }) {
+/** /mine: the reviews you wrote (UI note #263, 12-08: no way to list your own contributions). Plan 208: each one you
+ * can still see has its own Delete, and the page says how your delete differs from an editor's removal. */
+function myReviewsPage({ list, deleted = false }) {
     const day = (ms) => { try { return new Date(ms).toISOString().slice(0, 10); } catch { return ''; } };
+    const path = (r) => `/e/${encodeURIComponent(r.entity.slug)}`;
     return html`<section><h1>My reviews</h1>
-${list.length ? html`<p class="rv-lede">Every review you wrote on OpenVibe.Reviews, the newest change first. Open one to rewrite or delete it.</p>
-<ul class="rv-mine">${list.map((r) => html`<li class="rv-mine-row"><a href="/e/${encodeURIComponent(r.entity.slug)}#write"><b>${r.entity.name}</b></a>
+${deleted ? notice('ok', 'Your review is deleted. No one sees it now, and it is gone from this list.') : ''}
+${list.length ? html`<p class="rv-lede">Every review you wrote on OpenVibe.Reviews, the newest change first. Open one to rewrite it.</p>
+<ul class="rv-mine">${list.map((r) => html`<li class="rv-mine-row"><a href="${path(r)}#write"><b>${r.entity.name}</b></a>
 <span class="rv-mine-rate" aria-label="${String(r.rating)} of 5 stars"><span aria-hidden="true">${'★'.repeat(r.rating)}</span></span>
-<span class="rv-mine-title">${r.title}</span> <time datetime="${new Date(r.at).toISOString()}">${day(r.at)}</time>${r.removed ? html` <span class="rv-tag">removed by an editor</span>` : ''}</li>`)}</ul>`
+<span class="rv-mine-title">${r.title}</span> <time datetime="${new Date(r.at).toISOString()}">${day(r.at)}</time>${r.removed
+        ? html` <span class="rv-tag">removed by an editor</span> <span class="rv-muted">Others no longer see it.</span>`
+        : html` <form method="post" action="${path(r)}/reviews/${r.id}/remove" class="rv-mine-del"><input type="hidden" name="back" value="mine"><button type="submit" class="rv-link-button" aria-label="Delete my review of ${r.entity.name}">Delete my review</button></form>`}</li>`)}</ul>
+<p class="rv-muted rv-mine-note"><b>Delete my review</b> takes it down at once, for everyone, and it leaves this list. An editor can remove a review that breaks the rules: it then stays here, marked <i>removed by an editor</i>, and others no longer see it.</p>`
         : html`<p class="rv-lede">You have not written a review yet.</p><p><a class="rv-button" href="/review">Write a review</a></p>`}
 </section>`;
 }

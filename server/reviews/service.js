@@ -1536,7 +1536,7 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
                 await q.removeMemberReview.run(who, why, t, t, r.id);
                 await audit(actor, 'member_review.removed', r.entity_id, r.id, { reason: why });
                 await syncEntity(await canonicalOf(r.entity_id));
-                return { removed: true, entity_id: r.entity_id };
+                return { removed: true, entity_id: r.entity_id, by: own ? 'author' : 'editor' };
             });
         },
 
