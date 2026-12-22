@@ -499,7 +499,7 @@ function aboutPage() {
 
 function searchPage({ query, results }) {
     return html`<section><h1>Search</h1>
-<form action="/search" method="get" class="rv-form"><label>Name <input type="search" name="q" value="${query}"></label><button type="submit">Search</button></form>
+<form action="/search" method="get" class="rv-form" role="search"><label>Name <input name="q" type="search" placeholder="An employer, landlord, restaurant or host" value="${query}"></label><button type="submit">Search</button></form>
 ${query ? (results.length ? html`<ul>${results.map((x) => html`<li><a href="${epath(x)}">${x.name}</a> <span class="rv-tag">${KIND_LABEL[x.kind]}</span></li>`)}</ul>` : html`<p class="rv-muted">No entity matches.</p>`) : ''}</section>`;
 }
 
