@@ -21,28 +21,37 @@ const TABLES = [
 // authorless; the guard needs their names.
 const GUARDED = ['review_entities', 'review_entity_aliases', 'review_entity_links', 'review_summary_drafts'];
 
-async function extraExport(db, subject) {
+// The person's sections of an export, one file each, newest first; the record's own key breaks a tie, so a cut at
+// the cap is the same cut every time.
+const SECTIONS = [
+    { file: 'reviews.json', sql: `SELECT id, entity_id, rating, title, body, relation, status, created_at, updated_at FROM review_member_reviews
+        WHERE author = $1 ORDER BY created_at DESC, id DESC` },
+    { file: 'ratings-from-other-sites.json', sql: `SELECT id, entity_id, site, page_url, rating_value::float8 AS rating_value, rating_best::float8 AS rating_best, rating_count, seen_at, via, status
+        FROM review_seen_ratings WHERE seen_by = $1 ORDER BY seen_at DESC, id DESC` },
+    { file: 'added-to-review.json', sql: 'SELECT id, slug, name, kind, description, created_at FROM review_entities WHERE created_by = $1 ORDER BY created_at DESC, id DESC' },
+    { file: 'corrections.json', sql: `SELECT id, entity_id, target_type, target_id, body, evidence_url, status, resolution_note, created_at FROM review_corrections
+        WHERE submitted_by = $1 ORDER BY created_at DESC, id DESC` },
+    { file: 'aliases.json', sql: `SELECT id, entity_id, type, value, created_at, removed_at FROM review_entity_aliases
+        WHERE created_by = $1 ORDER BY created_at DESC, id DESC` },
+    { file: 'links.json', sql: `SELECT id, from_entity, to_entity, type, note, created_at, ended_at FROM review_entity_links
+        WHERE created_by = $1 ORDER BY created_at DESC, id DESC` },
+    { file: 'summary-drafts.json', sql: `SELECT entity_id, base_revision, content, fields, created_at, updated_at FROM review_summary_drafts
+        WHERE owner = $1 ORDER BY updated_at DESC, entity_id DESC` },
+];
+
+/**
+ * The person's part of an account export. Each section reads one row more than the SDK's row limit: the extra row
+ * only proves the limit cut it, so the file keeps `rowLimit` rows and says it was cut (the SDK names it in the part's
+ * truncated list and the README). Exactly `rowLimit` rows is complete; no rows, no file. A section that fails to read
+ * throws, so the export is retried instead of sent without it.
+ */
+async function extraExport(db, subject, { rowLimit = 5000 } = {}) {
+    const cap = Number(rowLimit);
     const files = [];
-    const reviews = await db.many(`SELECT id, entity_id, rating, title, body, relation, status, created_at, updated_at FROM review_member_reviews
-        WHERE author = $1 ORDER BY created_at DESC LIMIT 5000`, [subject]);
-    if (reviews.length) files.push({ name: 'reviews.json', content: reviews });
-    const seen = await db.many(`SELECT id, entity_id, site, page_url, rating_value::float8 AS rating_value, rating_best::float8 AS rating_best, rating_count, seen_at, via, status
-        FROM review_seen_ratings WHERE seen_by = $1 ORDER BY seen_at DESC LIMIT 5000`, [subject]);
-    if (seen.length) files.push({ name: 'ratings-from-other-sites.json', content: seen });
-    const added = await db.many('SELECT id, slug, name, kind, description, created_at FROM review_entities WHERE created_by = $1 ORDER BY created_at DESC LIMIT 5000', [subject]);
-    if (added.length) files.push({ name: 'added-to-review.json', content: added });
-    const corrections = await db.many(`SELECT id, entity_id, target_type, target_id, body, evidence_url, status, resolution_note, created_at FROM review_corrections
-        WHERE submitted_by = $1 ORDER BY created_at DESC LIMIT 5000`, [subject]);
-    if (corrections.length) files.push({ name: 'corrections.json', content: corrections });
-    const aliases = await db.many(`SELECT id, entity_id, type, value, created_at, removed_at FROM review_entity_aliases
-        WHERE created_by = $1 ORDER BY created_at DESC LIMIT 5000`, [subject]);
-    if (aliases.length) files.push({ name: 'aliases.json', content: aliases });
-    const links = await db.many(`SELECT id, from_entity, to_entity, type, note, created_at, ended_at FROM review_entity_links
-        WHERE created_by = $1 ORDER BY created_at DESC LIMIT 5000`, [subject]);
-    if (links.length) files.push({ name: 'links.json', content: links });
-    const drafts = await db.many(`SELECT entity_id, base_revision, content, fields, created_at, updated_at FROM review_summary_drafts
-        WHERE owner = $1 ORDER BY updated_at DESC LIMIT 5000`, [subject]);
-    if (drafts.length) files.push({ name: 'summary-drafts.json', content: drafts });
+    for (const s of SECTIONS) {
+        const rows = await db.many(`${s.sql} LIMIT ${cap + 1}`, [subject]);
+        if (rows.length) files.push({ name: s.file, content: rows.slice(0, cap), truncated: rows.length > cap });
+    }
     return files;
 }
 
