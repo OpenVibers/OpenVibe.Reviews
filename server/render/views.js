@@ -359,6 +359,48 @@ function recordLine(x) {
     return '';
 }
 
+/**
+ * A list row's imported score, each part named by the sources of its own inputs and scoped to what was read:
+ * "Steam: 93.7% of 159 reviews read recommend". "Read" is said only when every input is a single review or rating; a
+ * source's own totals keep its count. A share that rounds to 0% or 100% without being exactly that says its true count.
+ */
+function kindScoreLine(result, sources) {
+    const c = result.components || {};
+    const named = new Map((sources || []).map((s) => [s.key, s.name]));
+    const inputs = new Map((result.inputs || []).filter((i) => i && typeof i === 'object').map((i) => [i.signal_id, i]));
+    const allOf = (part, type) => part.inputs && part.inputs.length > 0 && part.inputs.every((id) => inputs.get(id) && inputs.get(id).type === type);
+    // A part's own sources: its inputs' source keys. With no per-input key, only a one-source aggregate is attributable.
+    const labelOf = (part) => {
+        const ids = part.inputs || [];
+        const keys = ids.map((id) => inputs.get(id) && inputs.get(id).source_key);
+        let own = ids.length && keys.every(Boolean) ? [...new Set(keys)] : null;
+        if (!own && (result.sources || []).length === 1) own = result.sources;
+        return own ? [...new Set(own.map((k) => sourceShortName(named.get(k) || null, k)))].join(', ') : '';
+    };
+    const parts = [];
+    if (c.recommendation) {
+        const r = c.recommendation;
+        const read = allOf(r, 'recommendation') ? ' read' : '';
+        const of = `${n(r.total)} review${r.total === 1 ? '' : 's'}${read}`;
+        const p = Number(r.positive);
+        const near = Number.isFinite(p) && r.total > 0 && ((r.percent <= 0 && p > 0) ? 'under 0.1%' : (r.percent >= 100 && p < r.total) ? 'over 99.9%' : null);
+        parts.push({ label: labelOf(r), text: near ? `${n(p)} of ${of} recommend (${near})` : `${r.percent}% of ${of} recommend` });
+    }
+    if (c.rating) {
+        const r = c.rating;
+        const read = allOf(r, 'rating') ? ' read' : '';
+        // A perfect-looking average that is not every rating at the top says it is just under.
+        const rated = (r.inputs || []).map((id) => inputs.get(id)).filter((i) => i && i.rating_best > 0);
+        const top = r.on_scale ? r.on_scale.value >= r.on_scale.best : r.percent >= 100;
+        const under = top && rated.some((i) => i.rating_value < i.rating_best) ? 'just under ' : '';
+        parts.push({ label: labelOf(r), text: `${under}${r.on_scale ? `${r.on_scale.value} / ${r.on_scale.best}` : `${r.percent}%`} average of ${n(r.count)} rating${r.count === 1 ? '' : 's'}${read}` });
+    }
+    // One source for every part is said once; otherwise each part carries its own.
+    const shared = parts.every((x) => x.label === parts[0].label);
+    if (shared) return html`${parts[0] && parts[0].label ? `${parts[0].label}: ` : ''}${parts.map((x) => x.text).join(' · ')}`;
+    return html`${parts.map((x) => (x.label ? `${x.label}: ${x.text}` : x.text)).join(' · ')}`;
+}
+
 /** /k/:kind — everything of one kind, the most reviewed by members first, then by their official records. */
 function kindPage({ kind, page, total, entities }) {
     const pages = Math.max(1, Math.ceil(total / 60));
@@ -366,7 +408,7 @@ function kindPage({ kind, page, total, entities }) {
 <article class="rv-article"><h1>${KIND_PLURAL[kind]}</h1>
 <p><a class="rv-button" href="/review?kind=${kind}">Review ${LOCAL.has(kind) ? 'one near you' : `a${/^[aeiou]/i.test(KIND_LABEL[kind]) ? 'n' : ''} ${KIND_LABEL[kind].toLowerCase()}`}</a></p>
 ${entities.length ? html`<ul class="rv-kind-list">${entities.map((x) => html`<li><a href="${epath(x)}"><b>${x.name}</b></a>${x.description && LOCAL.has(x.kind) ? html` <span class="rv-muted">${x.description}</span>` : ''}
-<br>${x.member_count ? html`${stars(x.member_avg)} <span class="rv-muted">${String(x.member_avg)} from ${n(x.member_count)} review${x.member_count === 1 ? '' : 's'}</span>` : html`<span class="rv-muted">No member reviews yet</span>`}${kind === 'game' && x.aggregate_result ? html` · <span class="rv-muted">From sources: ${aggregateLine({ result: x.aggregate_result })}</span>` : ''}${recordLine(x)}</li>`)}</ul>`
+<br>${x.member_count ? html`${stars(x.member_avg)} <span class="rv-muted">${String(x.member_avg)} from ${n(x.member_count)} review${x.member_count === 1 ? '' : 's'}</span>` : html`<span class="rv-muted">No member reviews yet</span>`}${kind === 'game' && x.aggregate_result ? html` · <span class="rv-muted">${kindScoreLine(x.aggregate_result, x.aggregate_sources)}</span>` : ''}${recordLine(x)}</li>`)}</ul>`
         : html`<p class="rv-muted">None yet. The first review adds one.</p>`}
 ${pages > 1 ? html`<nav class="rv-pager" aria-label="Pages">${page > 1 ? html`<a href="/k/${kind}?page=${String(page - 1)}">Newer</a> ` : ''}Page ${String(page)} of ${String(pages)}${page < pages ? html` <a href="/k/${kind}?page=${String(page + 1)}">More</a>` : ''}</nav>` : ''}
 </article>`;

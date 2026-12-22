@@ -1603,11 +1603,19 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
         async entitiesOfKind(kind, { limit = 60, offset = 0 } = {}) {
             if (!ENTITY_KINDS.includes(kind)) fail(404, 'kind.not_found', 'No such kind');
             const rows = await q.entitiesOfKind.all(kind, limit, offset);
-            return {
-                total: Number((await q.countOfKind.get(kind)).n),
-                entities: rows.map((x) => ({ ...x, member_count: Number(x.member_count) || 0, member_avg: x.member_avg == null ? null : Math.round(Number(x.member_avg) * 10) / 10,
-                    complaints: x.complaints == null ? null : Number(x.complaints), aggregate_result: x.aggregate_result ? JSON.parse(x.aggregate_result) : null })),
-            };
+            const entities = rows.map((x) => ({ ...x, member_count: Number(x.member_count) || 0, member_avg: x.member_avg == null ? null : Math.round(Number(x.member_avg) * 10) / 10,
+                complaints: x.complaints == null ? null : Number(x.complaints), aggregate_result: x.aggregate_result ? JSON.parse(x.aggregate_result) : null }));
+            // Each score names the sources it came from (their recorded names), so the list can say "Steam: …".
+            const names = new Map();
+            for (const x of entities) {
+                if (!x.aggregate_result) continue;
+                x.aggregate_sources = [];
+                for (const key of x.aggregate_result.sources || []) {
+                    if (!names.has(key)) { const src = await q.source.get(key); names.set(key, src ? src.name : null); }
+                    x.aggregate_sources.push({ key, name: names.get(key) });
+                }
+            }
+            return { total: Number((await q.countOfKind.get(kind)).n), entities };
         },
         async kindCounts() { return Object.fromEntries((await q.kindCounts.all()).map((x) => [x.kind, Number(x.n)])); },
 
