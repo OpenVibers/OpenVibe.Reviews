@@ -359,6 +359,30 @@ function recordLine(x) {
     return '';
 }
 
+/**
+ * A list row's imported score, named by its source and scoped to what was read: "Steam: 93.7% of 159 reviews read
+ * recommend". "Read" is said only when every input is a single review or rating; a source's own totals keep its count.
+ */
+function kindScoreLine(result, sources) {
+    const c = result.components || {};
+    const keys = (sources && sources.length ? sources : (result.sources || []).map((key) => ({ key, name: null })));
+    const labels = [...new Set(keys.map((s) => sourceShortName(s.name, s.key)))];
+    const types = new Map((result.inputs || []).filter((i) => i && typeof i === 'object').map((i) => [i.signal_id, i.type]));
+    const allOf = (part, type) => part.inputs && part.inputs.length > 0 && part.inputs.every((id) => types.get(id) === type);
+    const parts = [];
+    if (c.recommendation) {
+        const r = c.recommendation;
+        const read = allOf(r, 'recommendation') ? ' read' : '';
+        parts.push(`${r.percent}% of ${n(r.total)} review${r.total === 1 ? '' : 's'}${read} recommend`);
+    }
+    if (c.rating) {
+        const r = c.rating;
+        const read = allOf(r, 'rating') ? ' read' : '';
+        parts.push(`${r.on_scale ? `${r.on_scale.value} / ${r.on_scale.best}` : `${r.percent}%`} average of ${n(r.count)} rating${r.count === 1 ? '' : 's'}${read}`);
+    }
+    return html`${labels.length ? `${labels.join(', ')}: ` : ''}${parts.join(' · ')}`;
+}
+
 /** /k/:kind — everything of one kind, the most reviewed by members first, then by their official records. */
 function kindPage({ kind, page, total, entities }) {
     const pages = Math.max(1, Math.ceil(total / 60));
@@ -366,7 +390,7 @@ function kindPage({ kind, page, total, entities }) {
 <article class="rv-article"><h1>${KIND_PLURAL[kind]}</h1>
 <p><a class="rv-button" href="/review?kind=${kind}">Review ${LOCAL.has(kind) ? 'one near you' : `a${/^[aeiou]/i.test(KIND_LABEL[kind]) ? 'n' : ''} ${KIND_LABEL[kind].toLowerCase()}`}</a></p>
 ${entities.length ? html`<ul class="rv-kind-list">${entities.map((x) => html`<li><a href="${epath(x)}"><b>${x.name}</b></a>${x.description && LOCAL.has(x.kind) ? html` <span class="rv-muted">${x.description}</span>` : ''}
-<br>${x.member_count ? html`${stars(x.member_avg)} <span class="rv-muted">${String(x.member_avg)} from ${n(x.member_count)} review${x.member_count === 1 ? '' : 's'}</span>` : html`<span class="rv-muted">No member reviews yet</span>`}${kind === 'game' && x.aggregate_result ? html` · <span class="rv-muted">From sources: ${aggregateLine({ result: x.aggregate_result })}</span>` : ''}${recordLine(x)}</li>`)}</ul>`
+<br>${x.member_count ? html`${stars(x.member_avg)} <span class="rv-muted">${String(x.member_avg)} from ${n(x.member_count)} review${x.member_count === 1 ? '' : 's'}</span>` : html`<span class="rv-muted">No member reviews yet</span>`}${kind === 'game' && x.aggregate_result ? html` · <span class="rv-muted">${kindScoreLine(x.aggregate_result, x.aggregate_sources)}</span>` : ''}${recordLine(x)}</li>`)}</ul>`
         : html`<p class="rv-muted">None yet. The first review adds one.</p>`}
 ${pages > 1 ? html`<nav class="rv-pager" aria-label="Pages">${page > 1 ? html`<a href="/k/${kind}?page=${String(page - 1)}">Newer</a> ` : ''}Page ${String(page)} of ${String(pages)}${page < pages ? html` <a href="/k/${kind}?page=${String(page + 1)}">More</a>` : ''}</nav>` : ''}
 </article>`;
