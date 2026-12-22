@@ -360,27 +360,45 @@ function recordLine(x) {
 }
 
 /**
- * A list row's imported score, named by its source and scoped to what was read: "Steam: 93.7% of 159 reviews read
- * recommend". "Read" is said only when every input is a single review or rating; a source's own totals keep its count.
+ * A list row's imported score, each part named by the sources of its own inputs and scoped to what was read:
+ * "Steam: 93.7% of 159 reviews read recommend". "Read" is said only when every input is a single review or rating; a
+ * source's own totals keep its count. A share that rounds to 0% or 100% without being exactly that says its true count.
  */
 function kindScoreLine(result, sources) {
     const c = result.components || {};
-    const keys = (sources && sources.length ? sources : (result.sources || []).map((key) => ({ key, name: null })));
-    const labels = [...new Set(keys.map((s) => sourceShortName(s.name, s.key)))];
-    const types = new Map((result.inputs || []).filter((i) => i && typeof i === 'object').map((i) => [i.signal_id, i.type]));
-    const allOf = (part, type) => part.inputs && part.inputs.length > 0 && part.inputs.every((id) => types.get(id) === type);
+    const named = new Map((sources || []).map((s) => [s.key, s.name]));
+    const inputs = new Map((result.inputs || []).filter((i) => i && typeof i === 'object').map((i) => [i.signal_id, i]));
+    const allOf = (part, type) => part.inputs && part.inputs.length > 0 && part.inputs.every((id) => inputs.get(id) && inputs.get(id).type === type);
+    // A part's own sources: its inputs' source keys. With no per-input key, only a one-source aggregate is attributable.
+    const labelOf = (part) => {
+        const ids = part.inputs || [];
+        const keys = ids.map((id) => inputs.get(id) && inputs.get(id).source_key);
+        let own = ids.length && keys.every(Boolean) ? [...new Set(keys)] : null;
+        if (!own && (result.sources || []).length === 1) own = result.sources;
+        return own ? [...new Set(own.map((k) => sourceShortName(named.get(k) || null, k)))].join(', ') : '';
+    };
     const parts = [];
     if (c.recommendation) {
         const r = c.recommendation;
         const read = allOf(r, 'recommendation') ? ' read' : '';
-        parts.push(`${r.percent}% of ${n(r.total)} review${r.total === 1 ? '' : 's'}${read} recommend`);
+        const of = `${n(r.total)} review${r.total === 1 ? '' : 's'}${read}`;
+        const p = Number(r.positive);
+        const near = Number.isFinite(p) && r.total > 0 && ((r.percent <= 0 && p > 0) ? 'under 0.1%' : (r.percent >= 100 && p < r.total) ? 'over 99.9%' : null);
+        parts.push({ label: labelOf(r), text: near ? `${n(p)} of ${of} recommend (${near})` : `${r.percent}% of ${of} recommend` });
     }
     if (c.rating) {
         const r = c.rating;
         const read = allOf(r, 'rating') ? ' read' : '';
-        parts.push(`${r.on_scale ? `${r.on_scale.value} / ${r.on_scale.best}` : `${r.percent}%`} average of ${n(r.count)} rating${r.count === 1 ? '' : 's'}${read}`);
+        // A perfect-looking average that is not every rating at the top says it is just under.
+        const rated = (r.inputs || []).map((id) => inputs.get(id)).filter((i) => i && i.rating_best > 0);
+        const top = r.on_scale ? r.on_scale.value >= r.on_scale.best : r.percent >= 100;
+        const under = top && rated.some((i) => i.rating_value < i.rating_best) ? 'just under ' : '';
+        parts.push({ label: labelOf(r), text: `${under}${r.on_scale ? `${r.on_scale.value} / ${r.on_scale.best}` : `${r.percent}%`} average of ${n(r.count)} rating${r.count === 1 ? '' : 's'}${read}` });
     }
-    return html`${labels.length ? `${labels.join(', ')}: ` : ''}${parts.join(' · ')}`;
+    // One source for every part is said once; otherwise each part carries its own.
+    const shared = parts.every((x) => x.label === parts[0].label);
+    if (shared) return html`${parts[0] && parts[0].label ? `${parts[0].label}: ` : ''}${parts.map((x) => x.text).join(' · ')}`;
+    return html`${parts.map((x) => (x.label ? `${x.label}: ${x.text}` : x.text)).join(' · ')}`;
 }
 
 /** /k/:kind — everything of one kind, the most reviewed by members first, then by their official records. */

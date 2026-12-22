@@ -42,4 +42,42 @@ assert.ok(!ratedPage.includes('steam-reviews-42'), 'the raw source key stays off
 // No score: nothing is shown, and member reviews stay their own line.
 const none = render([row({ aggregate_result: null })]);
 assert.ok(!none.includes('read recommend') && none.includes('No member reviews yet'));
+// per-component-provenance: a share from one source and an average from another each name only their own source.
+const mixed = {
+    components: {
+        recommendation: { percent: 75, positive: 3, total: 4, inputs: ['r1', 'r2', 'r3', 'r4'] },
+        rating: { percent: 80, count: 2, on_scale: { value: 4, best: 5 }, inputs: ['g1', 'g2'] },
+    },
+    inputs: [
+        ...['r1', 'r2', 'r3', 'r4'].map((id) => ({ signal_id: id, type: 'recommendation', source_key: 'steam-reviews-1794680' })),
+        ...['g1', 'g2'].map((id) => ({ signal_id: id, type: 'rating', source_key: 'dummy-ratings', rating_value: 4, rating_best: 5, rating_count: 1 })),
+    ],
+    sources: ['dummy-ratings', 'steam-reviews-1794680'],
+};
+const mixedPage = render([row({ aggregate_result: mixed, aggregate_sources: [{ key: 'dummy-ratings', name: 'Dummy Ratings: game scores' }, { key: 'steam-reviews-1794680', name: steamName }] })]);
+assert.ok(mixedPage.includes('Steam: 75% of 4 reviews read recommend · Dummy Ratings: 4 / 5 average of 2 ratings read'), mixedPage.match(/(Steam|Dummy)[^<]*/));
+assert.ok(!mixedPage.includes('Dummy Ratings, Steam') && !mixedPage.includes('Steam, Dummy Ratings'), 'no score is labelled with a source it did not come from');
+
+// rounded-vs-exact-endpoints: 1 or 4,999 of 5,000 round to 0% / 100% but are not none / all; exact 0 and 5,000 stay plain.
+const share = (positive, percent) => {
+    const rid = Array.from({ length: 3 }, (_, i) => `t${i}`);
+    return {
+        components: { recommendation: { percent, positive, total: 5000, inputs: rid } },
+        inputs: rid.map((id) => ({ signal_id: id, type: 'recommendation_tally', source_key: 'steam-reviews-1794680' })),
+        sources: ['steam-reviews-1794680'],
+    };
+};
+const scoreOf = (result) => (render([row({ aggregate_result: result })]).match(/Steam:[^<]*/) || [''])[0];
+assert.strictEqual(scoreOf(share(1, 0)), 'Steam: 1 of 5,000 reviews recommend (under 0.1%)');
+assert.strictEqual(scoreOf(share(4999, 100)), 'Steam: 4,999 of 5,000 reviews recommend (over 99.9%)');
+assert.strictEqual(scoreOf(share(0, 0)), 'Steam: 0% of 5,000 reviews recommend');
+assert.strictEqual(scoreOf(share(5000, 100)), 'Steam: 100% of 5,000 reviews recommend');
+// An average that rounds to the top of its scale without every rating there is not shown as perfect.
+const top = (value) => ({
+    components: { rating: { percent: 100, count: 1000, on_scale: { value: 5, best: 5 }, inputs: ['a'] } },
+    inputs: [{ signal_id: 'a', type: 'rating_aggregate', source_key: 'steam-reviews-1794680', rating_value: value, rating_best: 5, rating_count: 1000 }],
+    sources: ['steam-reviews-1794680'],
+});
+assert.strictEqual(scoreOf(top(4.998)), 'Steam: just under 5 / 5 average of 1,000 ratings');
+assert.strictEqual(scoreOf(top(5)), 'Steam: 5 / 5 average of 1,000 ratings');
 console.log('kind-score-source: ok');
