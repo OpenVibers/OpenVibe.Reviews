@@ -166,10 +166,13 @@ merge/split, item resolution, trust decisions, corrections) — all plain form p
 Old slugs 301, merged entities 301, deleted ones 410.
 
 **Structured data and discovery.** JSON-LD `Product` / `VideoGame` / `SoftwareApplication` / … with
-`AggregateRating`, and a `Review` for a summary, are emitted **only when the aggregate exists** (i.e.
-real signals back it); without signals the page carries breadcrumbs only (tested). A recommendation
-share is expressed as `ratingValue` 0–100 with `bestRating: 100` and the real count; a summary's
-`Review` never has a `reviewRating`. The openvibe-publishing v1.12.3 gate decides robots per entity
+`AggregateRating` is emitted **only for the OpenVibe members' own reviews** on the page (1–5, their
+average and real count). A score read from a source (a Steam share of the reviews read, a shop's
+rating) is shown on the page with its source named but is never published as the page's
+`AggregateRating`: it is another site's number over a sample, and search engines' review-snippet rules
+forbid marking up ratings gathered from other websites. A `Review` for a published summary is emitted
+while real signals or members' reviews back the page; without either, breadcrumbs only (tested). A
+summary's `Review` never has a `reviewRating`. The openvibe-publishing v1.12.3 gate decides robots per entity
 (no live signal → `unsourced`, summary under the word minimum → `thin`, unsupported points →
 `unsupported_claims`, unreviewed AI → hidden); sitemaps list indexable entities only, Atom/JSON feeds
 list published summaries, `robots.txt` and `llms.txt` are served, and Search receives
@@ -315,7 +318,7 @@ Other services call Reviews with `reviews.summary.propose` (OpenVibe.AI) or `rev
 ## Acceptance (tested in `test/`)
 
 - **no aggregate without signals**: `null`, no aggregate row, and it disappears again (as a recorded revision) when the last signal is withdrawn (`signals.test.js`, `aggregate.test.js`)
-- **AggregateRating JSON-LD absent without signals**, present with the real value and count while signals back it, gone after removal (`nojs.test.js`)
+- **AggregateRating JSON-LD only from members' reviews**: a source's rating or Steam share stays on the page but never becomes the page's AggregateRating; members' average and count do (`nojs.test.js`)
 - **merge → split round trip exact**: attribution, aliases and aggregates restored; merge/split audited and evented (`merge.test.js`)
 - **source removal changes the next aggregate** (webhook and pull paths); an item update supersedes its signal (`signals.test.js`)
 - **AI text never yields a rating**: rating fields and rating text refused; an AI draft is never published, shown, fed or indexed before a person approves it (`summaries.test.js`)

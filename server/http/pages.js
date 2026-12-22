@@ -29,7 +29,6 @@ const seo = require('openvibe-publishing/seo');
 const { renderPage, SITE_SUMMARY } = require('../render/layout');
 const views = require('../render/views');
 // The short home (the owner's rule, 2026-10-30): pick blocks and folds.
-const { ratingForStructuredData } = require('../reviews/aggregate');
 const { publicEntityPage } = require('../reviews/public-provenance');
 const { actorMiddleware, crossSite } = require('./common');
 const everywhere = require('../reviews/everywhere');
@@ -41,22 +40,26 @@ const SCHEMA_TYPE = { product: 'Product', game: 'VideoGame', software: 'Software
     employer: 'Organization', landlord: 'Organization', restaurant: 'Restaurant', business: 'LocalBusiness', hosting: 'Organization', app: 'SoftwareApplication', vehicle: 'Product' };
 
 /**
- * JSON-LD for an entity page. Product / Thing with an AggregateRating, and a Review for the
- * summary, exist ONLY when the aggregate exists — i.e. when real signals back it. Without
- * signals the page carries breadcrumbs and nothing that could be read as a rating.
+ * JSON-LD for an entity page. The page's own AggregateRating is the OpenVibe members' reviews on it
+ * (1–5 stars, their real count) and nothing else. A score read from a source (Steam's share of the
+ * reviews read, a shop's rating) stays on the page with its source named, but is never published as
+ * this page's rating: it is another site's number over a sample, and search engines' rules forbid
+ * marking up ratings gathered from other websites. The editors' summary Review exists only while
+ * real signals (or members' reviews) back the page. Without either, only breadcrumbs.
  */
 function structuredData(p, config, members = null) {
     const en = p.entity;
     const origin = config.baseUrl;
     const out = [seo.structuredData.breadcrumbs([{ name: 'OpenVibe.Reviews', url: `${origin}/` }, { name: en.name, url: en.url }])];
-    // The sources' aggregate, else the members' own reviews shown on the page (1–5 stars, their real count).
-    const rating = ratingForStructuredData(p.aggregate && p.aggregate.result)
-        || (members && members.stats.count ? { value: members.stats.average, best: 5, worst: 1, count: members.stats.count } : null);
-    if (!rating) return out;
+    const rating = members && members.stats.count ? { value: members.stats.average, best: 5, worst: 1, count: members.stats.count } : null;
+    const backed = !!(p.aggregate && p.aggregate.result);
+    if (!rating && !backed) return out;
     const type = SCHEMA_TYPE[en.kind] || 'Thing';
-    out.push(type === 'Product'
-        ? seo.structuredData.product({ name: en.name, url: en.url, description: en.description, aggregateRating: rating })
-        : seo.structuredData.ratedThing({ type, name: en.name, url: en.url, description: en.description, aggregateRating: rating }));
+    if (rating) {
+        out.push(type === 'Product'
+            ? seo.structuredData.product({ name: en.name, url: en.url, description: en.description, aggregateRating: rating })
+            : seo.structuredData.ratedThing({ type, name: en.name, url: en.url, description: en.description, aggregateRating: rating }));
+    }
     const pub = p.summary && p.summary.published;
     if (pub && pub.points.some((x) => x.supported)) {
         const text = [pub.overview || '', ...pub.points.filter((x) => x.kind !== 'overview').map((x) => `${x.kind === 'pro' ? 'Pro' : 'Con'}: ${x.text}`)].join('\n').trim();
