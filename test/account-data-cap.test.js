@@ -89,16 +89,24 @@ t('a section that fails to read sends no part; the redelivery sends it whole', a
             VALUES ('rvl_1', 'rve_a', 'rve_b', 'related', $1, $2)`, [ana, AT]);
         const sent = [];
         const send = async (path, body) => { sent.push({ path, body }); return { ok: true, status: 201 }; };
-        const handle = create({ db, svc: { syncIndex: async () => {} }, log: quiet });
+        // Inject only the failing read. The PostgreSQL fixture's runtime role cannot rename tables.
+        const linksFailure = new Error('synthetic links read failure');
+        let linksUnavailable = true;
+        const reader = {
+            ...db,
+            many(sql, params) {
+                if (linksUnavailable && /\bFROM review_entity_links\b/.test(sql)) throw linksFailure;
+                return db.many(sql, params);
+            },
+        };
+        const handle = create({ db: reader, svc: { syncIndex: async () => {} }, log: quiet });
         const ev = {
             event_id: 'evt_01JZ0000000000000000000E01', event_type: 'network.account.export_requested', source: 'network', version: 1,
             timestamp: new Date(AT).toISOString(), payload: { export_id: 'exp_01JZ0000000000000000000EX1', subject: ana },
         };
-        await db.exec('ALTER TABLE review_entity_links RENAME TO review_entity_links_away');
-        try {
-            await assert.rejects(() => handle.apply(ev, { send }));
-        } finally { await db.exec('ALTER TABLE review_entity_links_away RENAME TO review_entity_links'); }
+        await assert.rejects(() => handle.apply(ev, { send }), (err) => err === linksFailure);
         assert.strictEqual(sent.length, 0, 'no part without the links file');
+        linksUnavailable = false;
         assert.strictEqual(await handle.apply(ev, { send }), 'exported');
         assert.strictEqual(sent.length, 1);
         assert.deepStrictEqual(sent[0].body.files.map((f) => f.name).filter((n) => n !== 'telemetry.json'), ['added-to-review.json', 'links.json']);
