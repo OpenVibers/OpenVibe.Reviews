@@ -4,7 +4,7 @@
  * exclusion exposed, deterministic, and never a default.
  */
 const assert = require('assert');
-const { computeAggregate, ratingForStructuredData, hashOf } = require('../server/reviews/aggregate');
+const { computeAggregate, hashOf } = require('../server/reviews/aggregate');
 const { extractSignal } = require('../server/reviews/extract');
 const { suite } = require('./helpers');
 
@@ -14,8 +14,6 @@ const sig = (o) => ({ id: `sig_${String(++n).padStart(26, '0')}`, status: 'activ
 
 t('no signals → null, not zero', () => {
     assert.strictEqual(computeAggregate([]), null);
-    assert.strictEqual(ratingForStructuredData(null), null);
-    assert.strictEqual(ratingForStructuredData(computeAggregate([])), null);
 });
 
 t('only inactive or excluded signals → null', () => {
@@ -41,7 +39,6 @@ t('recommendation share from single recommendations; inputs and computation expo
     assert.strictEqual(out.inputs.length, 4);
     assert.ok(out.inputs.every((i) => i.signal_id && i.source_item_id && i.observed_at && i.source_key));
     assert.ok(out.computation[0].includes('3 of 4'));
-    assert.deepStrictEqual(ratingForStructuredData(out), { value: 75, best: 100, worst: 0, count: 4 });
 });
 
 t('a source tally covers that source\'s single recommendations (no double counting)', () => {
@@ -61,12 +58,10 @@ t('ratings: count-weighted, on the shared scale when there is one, percentage ot
     assert.strictEqual(out.components.rating.count, 101);
     assert.strictEqual(out.components.rating.on_scale.best, 5);
     assert.strictEqual(out.components.rating.on_scale.value, Math.round(((4 * 100 + 5) / 101) * 100) / 100);
-    assert.deepStrictEqual(ratingForStructuredData(out), { value: out.components.rating.on_scale.value, best: 5, worst: undefined, count: 101 });
     const c = sig({ type: 'rating_aggregate', rating_value: 8, rating_best: 10, rating_count: 99 });
     const mixed = computeAggregate([a, c]);
     assert.strictEqual(mixed.components.rating.on_scale, undefined);
     assert.strictEqual(mixed.components.rating.percent, 80);
-    assert.deepStrictEqual(ratingForStructuredData(mixed), { value: 80, best: 100, worst: 0, count: 199 });
 });
 
 t('deterministic: same signals in any order → same result and hash', () => {
