@@ -328,6 +328,7 @@ ${d.violations.length ? html`<ul class="rv-violations">${d.violations.map((v) =>
 function myReviewsPage({ list, deleted = false }) {
     const day = (ms) => { try { return new Date(ms).toISOString().slice(0, 10); } catch { return ''; } };
     const path = (r) => `/e/${encodeURIComponent(r.entity.slug)}`;
+    const note = html`<p class="rv-muted rv-mine-note"><b>Delete my review</b> takes it down at once, for everyone, and it leaves this list. An editor can remove a review that breaks the rules: it then stays here, marked <i>removed by an editor</i>, and others no longer see it.</p>`;
     return html`<section><h1>My reviews</h1>
 ${deleted ? notice('ok', 'Your review is deleted. No one sees it now, and it is gone from this list.') : ''}
 ${list.length ? html`<p class="rv-lede">Every review you wrote on OpenVibe.Reviews, the newest change first. Open one to rewrite it.</p>
@@ -336,8 +337,9 @@ ${list.length ? html`<p class="rv-lede">Every review you wrote on OpenVibe.Revie
 <span class="rv-mine-title">${r.title}</span> <time datetime="${new Date(r.at).toISOString()}">${day(r.at)}</time>${r.removed
         ? html` <span class="rv-tag">removed by an editor</span> <span class="rv-muted">Others no longer see it.</span>`
         : html` <form method="post" action="${path(r)}/reviews/${r.id}/remove" class="rv-mine-del"><input type="hidden" name="back" value="mine"><button type="submit" class="rv-link-button" aria-label="Delete my review of ${r.entity.name}">Delete my review</button></form>`}</li>`)}</ul>
-<p class="rv-muted rv-mine-note"><b>Delete my review</b> takes it down at once, for everyone, and it leaves this list. An editor can remove a review that breaks the rules: it then stays here, marked <i>removed by an editor</i>, and others no longer see it.</p>`
-        : html`<p class="rv-lede">You have not written a review yet.</p><p><a class="rv-button" href="/review">Write a review</a></p>`}
+${note}`
+        // After deleting the last one, "not written a review yet" would contradict the notice above it.
+        : html`<p class="rv-lede">${deleted ? 'You have no other reviews here now.' : 'You have not written a review yet.'}</p><p><a class="rv-button" href="/review">Write a review</a></p>${deleted ? note : ''}`}
 </section>`;
 }
 

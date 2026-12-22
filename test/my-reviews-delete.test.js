@@ -64,3 +64,68 @@ t('My reviews: delete your own from the list; an editor removal is marked and ha
         assert.ok(!bens.text.includes('Your review is deleted'));
     } finally { await h.stop(); }
 });
+
+t('My reviews: a review of a merged entity is listed under the one it lives on, and its Delete works', async () => {
+    const h = await boot();
+    try {
+        const ana = cookieFor(userToken({ subject: subject(), username: 'ana' }));
+        const ben = cookieFor(userToken({ subject: subject(), username: 'ben' }));
+        for (const name of ['Acme Corp', 'Acme Inc']) assert.strictEqual((await req(h, 'POST', '/review', { cookie: ana, form: { kind: 'employer', name } })).status, 303);
+        assert.strictEqual((await req(h, 'POST', '/e/acme-inc/reviews', { cookie: ana, form: { rating: '4', title: 'Solid place', body: BODY } })).status, 303);
+        assert.strictEqual((await req(h, 'POST', '/e/acme-inc/reviews', { cookie: ben, form: { rating: '3', title: 'Fine enough', body: BODY } })).status, 303);
+        // ben's list, loaded before the merge, still names the old slug.
+        const stale = /action="(\/e\/acme-inc\/reviews\/mrv_[0-9A-Z]{26}\/remove)"/.exec((await req(h, 'GET', '/mine', { cookie: ben })).text)[1];
+        const m = await req(h, 'POST', '/api/v1/entities/acme-inc/merge', { token: editorToken(), body: { into: 'acme-corp', note: 'duplicate' } });
+        assert.strictEqual(m.status, 200, m.text);
+        assert.match((await req(h, 'GET', '/e/acme-corp')).text, /Solid place/, 'shown on the entity it was merged into');
+
+        // The list names the entity the review now lives on; its Delete posts there, not to the slug that 301s.
+        const list = await req(h, 'GET', '/mine', { cookie: ana });
+        assert.ok(!list.text.includes('/e/acme-inc'), 'no merged slug in the list');
+        const form = /action="(\/e\/acme-corp\/reviews\/mrv_[0-9A-Z]{26}\/remove)" class="rv-mine-del">.*?aria-label="Delete my review of Acme Corp"/.exec(list.text);
+        assert.ok(form, list.text);
+        const del = await req(h, 'POST', form[1], { cookie: ana, form: { back: 'mine' } });
+        assert.strictEqual(del.status, 303, del.text);
+        assert.strictEqual(del.headers.get('location'), '/mine?deleted=1');
+        assert.ok(!(await req(h, 'GET', '/mine', { cookie: ana })).text.includes('Solid place'), 'gone from the list');
+        assert.ok(!(await req(h, 'GET', '/e/acme-corp')).text.includes('Solid place'), 'gone from the page');
+
+        // A form from before the merge still deletes, instead of a 301 the browser would turn into a GET.
+        const old = await req(h, 'POST', stale, { cookie: ben, form: { back: 'mine' } });
+        assert.strictEqual(old.status, 303, old.text);
+        assert.strictEqual(old.headers.get('location'), '/mine?deleted=1');
+        assert.ok(!(await req(h, 'GET', '/e/acme-corp')).text.includes('Fine enough'), 'ben\'s is gone too');
+        // Other forms on a merged slug still redirect as before.
+        assert.strictEqual((await req(h, 'POST', '/e/acme-inc/reviews', { cookie: ben, form: { rating: '3', title: 'Again', body: BODY } })).status, 301);
+    } finally { await h.stop(); }
+});
+
+t('"Your review is deleted" is shown only to a signed-in person with no review there; deleting the last one reads right', async () => {
+    const h = await boot();
+    try {
+        const ana = cookieFor(userToken({ subject: subject(), username: 'ana' }));
+        const ben = cookieFor(userToken({ subject: subject(), username: 'ben' }));
+        assert.strictEqual((await req(h, 'POST', '/review', { cookie: ana, form: { kind: 'hosting', name: 'Fast Host' } })).status, 303);
+        assert.strictEqual((await req(h, 'POST', '/e/fast-host/reviews', { cookie: ana, form: { rating: '2', title: 'Slow support', body: BODY } })).status, 303);
+        assert.strictEqual((await req(h, 'POST', '/e/fast-host/reviews', { cookie: ben, form: { rating: '5', title: 'Quick support', body: BODY } })).status, 303);
+
+        const anon = await req(h, 'GET', '/e/fast-host?deleted=1');
+        assert.strictEqual(anon.status, 200);
+        assert.ok(!anon.text.includes('Your review is deleted'), 'not to someone signed out');
+        assert.ok(!(await req(h, 'GET', '/e/fast-host?deleted=1', { cookie: ben })).text.includes('Your review is deleted'), 'not while your review is still up');
+
+        // ana deletes her only review from My reviews: no "not written a review yet" under the notice, and the note stays.
+        const action = /action="(\/e\/fast-host\/reviews\/mrv_[0-9A-Z]{26}\/remove)"/.exec((await req(h, 'GET', '/mine', { cookie: ana })).text)[1];
+        assert.strictEqual((await req(h, 'POST', action, { cookie: ana, form: { back: 'mine' } })).headers.get('location'), '/mine?deleted=1');
+        const after = await req(h, 'GET', '/mine?deleted=1', { cookie: ana });
+        assert.match(after.text, /Your review is deleted\. No one sees it now, and it is gone from this list\./);
+        assert.ok(!after.text.includes('You have not written a review yet'), after.text);
+        assert.match(after.text, /<p class="rv-lede">You have no other reviews here now\.<\/p>/);
+        assert.match(after.text, /class="rv-muted rv-mine-note"><b>Delete my review<\/b> takes it down at once/);
+        assert.match((await req(h, 'GET', '/e/fast-host?deleted=1', { cookie: ana })).text, /Your review is deleted\. No one sees it now\./, 'still told on the page');
+        // Someone who never wrote one still reads the plain empty state.
+        const none = await req(h, 'GET', '/mine', { cookie: cookieFor(userToken({ subject: subject(), username: 'cy' })) });
+        assert.match(none.text, /You have not written a review yet\./);
+        assert.ok(!none.text.includes('rv-mine-note'));
+    } finally { await h.stop(); }
+});
