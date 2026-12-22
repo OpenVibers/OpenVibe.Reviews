@@ -294,4 +294,11 @@ main ul li > a + .rv-muted { display: block; margin-top: 2px; }
 main .ovk-badge--warn { border-color: color-mix(in srgb, var(--warning, #f59e0b) 35%, transparent); }
 /* "How this score was worked out": one row per source; long signal IDs wrap instead of scrolling sideways. */
 .rv-agg-inputs details p { overflow-wrap: anywhere; }
-@media (pointer: coarse) { .rv-agg-inputs summary { display: flex; align-items: center; min-height: 44px; } }
+/* The disclosure keeps its own closed/open cue on every pointer: display:flex drops the native marker, so draw one. */
+.rv-agg-inputs summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
+.rv-agg-inputs summary::-webkit-details-marker { display: none; }
+.rv-agg-inputs summary::marker { content: ''; }
+.rv-agg-inputs summary::before { content: '\25B8'; flex: none; width: 1em; text-align: center; }
+.rv-agg-inputs details[open] > summary::before { content: '\25BE'; }
+.rv-agg-inputs summary:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+@media (pointer: coarse) { .rv-agg-inputs summary { min-height: 44px; } }
