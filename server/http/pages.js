@@ -273,7 +273,7 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
     router.get('/about', (req, res) => send(req, res, 200, views.aboutPage(), { title: 'How it works', robots: 'index, follow', cache: 'public', active: 'about' }));
     router.get('/search', async (req, res) => {
         const query = String(req.query.q || '').slice(0, 200);
-        send(req, res, 200, views.searchPage({ query, results: query ? await svc.search(query) : [] }), { title: query ? `Search: ${query}` : 'Search', robots: 'noindex, follow', query });
+        send(req, res, 200, views.searchPage({ query, results: query ? await svc.search(query) : [] }), { title: query ? `Search: ${query}` : 'Search', robots: 'noindex, follow', noSearch: true });
     });
 
     router.get('/e/:slug.json', async (req, res) => {
