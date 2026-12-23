@@ -8,12 +8,12 @@
   "port": 4830,
   "domain": "openvibe.reviews",
   "contracts": "openvibe-contracts v0.490.0",
-  "sdk": "openvibe-sdk v0.237.0",
+  "sdk": "openvibe-sdk v0.239.0",
   "shared": "openvibe-shared v4.492.0",
   "packages": [
     "openvibe-publishing v1.12.3",
     "openvibe-shared v4.492.0",
-    "openvibe-sdk v0.237.0"
+    "openvibe-sdk v0.239.0"
   ],
   "capabilities": [
     "reviews.entity.resolve",
