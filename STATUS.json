@@ -7,13 +7,13 @@
   "runtime": "node 22, express, postgresql",
   "port": 4830,
   "domain": "openvibe.reviews",
-  "contracts": "openvibe-contracts v0.483.0",
-  "sdk": "openvibe-sdk v0.226.0",
-  "shared": "openvibe-shared v4.477.0",
+  "contracts": "openvibe-contracts v0.490.0",
+  "sdk": "openvibe-sdk v0.239.0",
+  "shared": "openvibe-shared v4.492.0",
   "packages": [
     "openvibe-publishing v1.12.3",
-    "openvibe-shared v4.477.0",
-    "openvibe-sdk v0.226.0"
+    "openvibe-shared v4.492.0",
+    "openvibe-sdk v0.239.0"
   ],
   "capabilities": [
     "reviews.entity.resolve",
@@ -45,5 +45,5 @@
     "SDK outbox events and Search index documents",
     "per-actor limits (openvibe-sdk/limits)"
   ],
-  "updated": "2026-12-21"
+  "updated": "2026-12-23"
 }

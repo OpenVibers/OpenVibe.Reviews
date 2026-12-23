@@ -323,15 +323,23 @@ ${d.violations.length ? html`<ul class="rv-violations">${d.violations.map((v) =>
 }
 
 /** /review: name what to review; found, or added by the member. */
-/** /mine: the reviews you wrote (UI note #263, 12-08: no way to list your own contributions). */
-function myReviewsPage({ list }) {
+/** /mine: the reviews you wrote (UI note #263, 12-08: no way to list your own contributions). Plan 208: each one you
+ * can still see has its own Delete, and the page says how your delete differs from an editor's removal. */
+function myReviewsPage({ list, deleted = false }) {
     const day = (ms) => { try { return new Date(ms).toISOString().slice(0, 10); } catch { return ''; } };
+    const path = (r) => `/e/${encodeURIComponent(r.entity.slug)}`;
+    const note = html`<p class="rv-muted rv-mine-note"><b>Delete my review</b> takes it down at once, for everyone, and it leaves this list. An editor can remove a review that breaks the rules: it then stays here, marked <i>removed by an editor</i>, and others no longer see it.</p>`;
     return html`<section><h1>My reviews</h1>
-${list.length ? html`<p class="rv-lede">Every review you wrote on OpenVibe.Reviews, the newest change first. Open one to rewrite or delete it.</p>
-<ul class="rv-mine">${list.map((r) => html`<li class="rv-mine-row"><a href="/e/${encodeURIComponent(r.entity.slug)}#write"><b>${r.entity.name}</b></a>
+${deleted ? notice('ok', 'Your review is deleted. No one sees it now, and it is gone from this list.') : ''}
+${list.length ? html`<p class="rv-lede">Every review you wrote on OpenVibe.Reviews, the newest change first. Open one to rewrite it.</p>
+<ul class="rv-mine">${list.map((r) => html`<li class="rv-mine-row"><a href="${path(r)}#write"><b>${r.entity.name}</b></a>
 <span class="rv-mine-rate" aria-label="${String(r.rating)} of 5 stars"><span aria-hidden="true">${'★'.repeat(r.rating)}</span></span>
-<span class="rv-mine-title">${r.title}</span> <time datetime="${new Date(r.at).toISOString()}">${day(r.at)}</time>${r.removed ? html` <span class="rv-tag">removed by an editor</span>` : ''}</li>`)}</ul>`
-        : html`<p class="rv-lede">You have not written a review yet.</p><p><a class="rv-button" href="/review">Write a review</a></p>`}
+<span class="rv-mine-title">${r.title}</span> <time datetime="${new Date(r.at).toISOString()}">${day(r.at)}</time>${r.removed
+        ? html` <span class="rv-tag">removed by an editor</span> <span class="rv-muted">Others no longer see it.</span>`
+        : html` <form method="post" action="${path(r)}/reviews/${r.id}/remove" class="rv-mine-del"><input type="hidden" name="back" value="mine"><button type="submit" class="rv-link-button" aria-label="Delete my review of ${r.entity.name}">Delete my review</button></form>`}</li>`)}</ul>
+${note}`
+        // After deleting the last one, "not written a review yet" would contradict the notice above it.
+        : html`<p class="rv-lede">${deleted ? 'You have no other reviews here now.' : 'You have not written a review yet.'}</p><p><a class="rv-button" href="/review">Write a review</a></p>${deleted ? note : ''}`}
 </section>`;
 }
 
@@ -359,6 +367,48 @@ function recordLine(x) {
     return '';
 }
 
+/**
+ * A list row's imported score, each part named by the sources of its own inputs and scoped to what was read:
+ * "Steam: 93.7% of 159 reviews read recommend". "Read" is said only when every input is a single review or rating; a
+ * source's own totals keep its count. A share that rounds to 0% or 100% without being exactly that says its true count.
+ */
+function kindScoreLine(result, sources) {
+    const c = result.components || {};
+    const named = new Map((sources || []).map((s) => [s.key, s.name]));
+    const inputs = new Map((result.inputs || []).filter((i) => i && typeof i === 'object').map((i) => [i.signal_id, i]));
+    const allOf = (part, type) => part.inputs && part.inputs.length > 0 && part.inputs.every((id) => inputs.get(id) && inputs.get(id).type === type);
+    // A part's own sources: its inputs' source keys. With no per-input key, only a one-source aggregate is attributable.
+    const labelOf = (part) => {
+        const ids = part.inputs || [];
+        const keys = ids.map((id) => inputs.get(id) && inputs.get(id).source_key);
+        let own = ids.length && keys.every(Boolean) ? [...new Set(keys)] : null;
+        if (!own && (result.sources || []).length === 1) own = result.sources;
+        return own ? [...new Set(own.map((k) => sourceShortName(named.get(k) || null, k)))].join(', ') : '';
+    };
+    const parts = [];
+    if (c.recommendation) {
+        const r = c.recommendation;
+        const read = allOf(r, 'recommendation') ? ' read' : '';
+        const of = `${n(r.total)} review${r.total === 1 ? '' : 's'}${read}`;
+        const p = Number(r.positive);
+        const near = Number.isFinite(p) && r.total > 0 && ((r.percent <= 0 && p > 0) ? 'under 0.1%' : (r.percent >= 100 && p < r.total) ? 'over 99.9%' : null);
+        parts.push({ label: labelOf(r), text: near ? `${n(p)} of ${of} recommend (${near})` : `${r.percent}% of ${of} recommend` });
+    }
+    if (c.rating) {
+        const r = c.rating;
+        const read = allOf(r, 'rating') ? ' read' : '';
+        // A perfect-looking average that is not every rating at the top says it is just under.
+        const rated = (r.inputs || []).map((id) => inputs.get(id)).filter((i) => i && i.rating_best > 0);
+        const top = r.on_scale ? r.on_scale.value >= r.on_scale.best : r.percent >= 100;
+        const under = top && rated.some((i) => i.rating_value < i.rating_best) ? 'just under ' : '';
+        parts.push({ label: labelOf(r), text: `${under}${r.on_scale ? `${r.on_scale.value} / ${r.on_scale.best}` : `${r.percent}%`} average of ${n(r.count)} rating${r.count === 1 ? '' : 's'}${read}` });
+    }
+    // One source for every part is said once; otherwise each part carries its own.
+    const shared = parts.every((x) => x.label === parts[0].label);
+    if (shared) return html`${parts[0] && parts[0].label ? `${parts[0].label}: ` : ''}${parts.map((x) => x.text).join(' · ')}`;
+    return html`${parts.map((x) => (x.label ? `${x.label}: ${x.text}` : x.text)).join(' · ')}`;
+}
+
 /** /k/:kind — everything of one kind, the most reviewed by members first, then by their official records. */
 function kindPage({ kind, page, total, entities }) {
     const pages = Math.max(1, Math.ceil(total / 60));
@@ -366,7 +416,7 @@ function kindPage({ kind, page, total, entities }) {
 <article class="rv-article"><h1>${KIND_PLURAL[kind]}</h1>
 <p><a class="rv-button" href="/review?kind=${kind}">Review ${LOCAL.has(kind) ? 'one near you' : `a${/^[aeiou]/i.test(KIND_LABEL[kind]) ? 'n' : ''} ${KIND_LABEL[kind].toLowerCase()}`}</a></p>
 ${entities.length ? html`<ul class="rv-kind-list">${entities.map((x) => html`<li><a href="${epath(x)}"><b>${x.name}</b></a>${x.description && LOCAL.has(x.kind) ? html` <span class="rv-muted">${x.description}</span>` : ''}
-<br>${x.member_count ? html`${stars(x.member_avg)} <span class="rv-muted">${String(x.member_avg)} from ${n(x.member_count)} review${x.member_count === 1 ? '' : 's'}</span>` : html`<span class="rv-muted">No member reviews yet</span>`}${kind === 'game' && x.aggregate_result ? html` · <span class="rv-muted">From sources: ${aggregateLine({ result: x.aggregate_result })}</span>` : ''}${recordLine(x)}</li>`)}</ul>`
+<br>${x.member_count ? html`${stars(x.member_avg)} <span class="rv-muted">${String(x.member_avg)} from ${n(x.member_count)} review${x.member_count === 1 ? '' : 's'}</span>` : html`<span class="rv-muted">No member reviews yet</span>`}${kind === 'game' && x.aggregate_result ? html` · <span class="rv-muted">${kindScoreLine(x.aggregate_result, x.aggregate_sources)}</span>` : ''}${recordLine(x)}</li>`)}</ul>`
         : html`<p class="rv-muted">None yet. The first review adds one.</p>`}
 ${pages > 1 ? html`<nav class="rv-pager" aria-label="Pages">${page > 1 ? html`<a href="/k/${kind}?page=${String(page - 1)}">Newer</a> ` : ''}Page ${String(page)} of ${String(pages)}${page < pages ? html` <a href="/k/${kind}?page=${String(page + 1)}">More</a>` : ''}</nav>` : ''}
 </article>`;
@@ -523,7 +573,7 @@ function aboutPage() {
 
 function searchPage({ query, results }) {
     return html`<section><h1>Search</h1>
-<form action="/search" method="get" class="rv-form"><label>Name <input type="search" name="q" value="${query}"></label><button type="submit">Search</button></form>
+<form action="/search" method="get" class="rv-form" role="search"><label>Name <input name="q" type="search" placeholder="An employer, landlord, restaurant or host" value="${query}"></label><button type="submit">Search</button></form>
 ${query ? (results.length ? html`<ul>${results.map((x) => html`<li><a href="${epath(x)}">${x.name}</a> <span class="rv-tag">${KIND_LABEL[x.kind]}</span></li>`)}</ul>` : html`<p class="rv-muted">No entity matches.</p>`) : ''}</section>`;
 }
 
@@ -535,7 +585,17 @@ function aggregateSection(p) {
     const r = p.aggregate.result;
     const c = r.components;
     const byId = new Map([...p.signals, ...p.inactive_signals].map((s) => [s.signal_id, s]));
-    const sourceName = (id) => { const s = byId.get(id); return s && s.provenance && s.provenance.source_name ? s.provenance.source_name : 'Source'; };
+    // The plain source label ("Steam"), never the ingest name with its app id.
+    const sourceName = (id) => { const s = byId.get(id); return s ? sourceShortName(s.provenance && s.provenance.source_name, s.source_key) : 'Source'; };
+    // The inputs grouped by source: each source named once, with its count; its signal links stay one fold away.
+    const groups = new Map();
+    for (const i of r.inputs) {
+        const sid = typeof i === 'string' ? i : i.signal_id;
+        const s = byId.get(sid);
+        const key = s ? s.source_key : '';
+        if (!groups.has(key)) groups.set(key, { name: sourceName(sid), ids: [] });
+        groups.get(key).ids.push(sid);
+    }
     // The sample and, where the source recorded one, the purchase evidence inside it. Never a count we did not keep.
     const inComponent = (x) => x.inputs.map((id) => byId.get(id)).filter(Boolean);
     const bought = (x) => inComponent(x).filter(purchased).length;
@@ -555,7 +615,8 @@ function aggregateSection(p) {
 <details><summary>How this score was worked out</summary>
 <p class="rv-muted">Aggregate revision ${String(p.aggregate.revision)}, computed ${dateWords(p.aggregate.computed_at)} from ${String(r.inputs.length)} signal${r.inputs.length === 1 ? '' : 's'} of ${String(r.sources.length)} source${r.sources.length === 1 ? '' : 's'}, observed ${dateWords(r.observed.earliest)} to ${dateWords(r.observed.latest)}. <a href="/about#method">Method ${r.method}</a>.</p>
 <ul>${r.computation.map((line) => html`<li><code>${line}</code></li>`)}</ul>
-<p>Inputs: ${r.inputs.map((i, k) => { const sid = typeof i === 'string' ? i : i.signal_id; return html`${k ? ', ' : ''}<a href="#${sid}">${sourceName(sid)}: ${sid}</a>`; })}</p>
+<p>Inputs by source:</p><ul class="rv-agg-inputs">${[...groups.values()].map((g) => html`<li><b>${g.name}</b> · ${n(g.ids.length)} signal${g.ids.length === 1 ? '' : 's'}
+<details><summary>Signal IDs</summary><p>${g.ids.map((sid, k) => html`${k ? ', ' : ''}<a href="#${sid}">${sid}</a>`)}</p></details></li>`)}</ul>
 ${r.excluded.length ? html`<p>Left out:</p><ul>${r.excluded.map((x) => html`<li><a href="#${x.signal_id}">${sourceName(x.signal_id)}: ${x.signal_id}</a>: ${REASON_LABEL[x.reason] || x.reason}${x.note ? html` — ${x.note}` : ''}</li>`)}</ul>` : html`<p class="rv-muted">Nothing was left out.</p>`}
 </details></section>`;
 }

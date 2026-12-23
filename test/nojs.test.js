@@ -1,8 +1,8 @@
 'use strict';
 /**
  * Public routes are useful without JavaScript, editors work with plain form posts, and structured
- * data never claims a rating the signals do not back: AggregateRating (and Product / Review)
- * JSON-LD is absent without signals.
+ * data never claims a rating nobody gave here: the page's AggregateRating is the members' own reviews,
+ * never a score read from a source, and Product / Review JSON-LD is absent without signals or members.
  */
 const assert = require('assert');
 
@@ -17,7 +17,7 @@ function assertSitemapLastmods(xml, tag = 'url') {
 }
 
 const {
-    boot, req, suite, steamItem, productItem, importItem, createEntity, deliver, sourcesEvent, cookieFor, editorToken, readerToken, fakeCommunity,
+    boot, req, suite, steamItem, productItem, importItem, createEntity, deliver, sourcesEvent, cookieFor, editorToken, readerToken, fakeCommunity, userToken, subject,
 } = require('./helpers');
 
 const t = suite('nojs');
@@ -56,7 +56,7 @@ t('the Atom and RSS feeds every page names are valid, empty feeds before anythin
     } finally { await h.stop(); }
 });
 
-t('AggregateRating JSON-LD is absent without signals, present only while signals back it', async () => {
+t('a source rating is shown on the page but never published as its AggregateRating', async () => {
     const h = await boot();
     try {
         const e = await createEntity(h, { name: 'Widget 3000', kind: 'product', aliases: [{ type: 'url', value: 'https://shop.example/p/widget' }] });
@@ -72,10 +72,8 @@ t('AggregateRating JSON-LD is absent without signals, present only while signals
         await importItem(h, item);
         page = await req(h, 'GET', `/e/${e.slug}`);
         ld = jsonLd(page.text);
-        const product = ld.find((x) => x['@type'] === 'Product');
-        assert.ok(product, 'Product with AggregateRating once a signal exists');
-        assert.deepStrictEqual(product.aggregateRating, { '@type': 'AggregateRating', ratingValue: 4.4, ratingCount: 321, bestRating: 5 });
-        assert.ok(!ld.some((x) => x['@type'] === 'Review'), 'no Review without a published summary');
+        assert.deepStrictEqual(ld.map((x) => x['@type']), ['BreadcrumbList'], 'the shop\'s 4.4 is not this page\'s rating');
+        assert.ok(!/AggregateRating|ratingValue/.test(page.text));
         const visible = noScripts(page.text);
         assert.match(visible, /<strong>4\.4 \/ 5<\/strong> · 321 ratings/);
         assert.ok(!page.text.includes(item.id));
@@ -91,16 +89,31 @@ t('AggregateRating JSON-LD is absent without signals, present only while signals
     } finally { await h.stop(); }
 });
 
-t('a recommendation-only entity: AggregateRating is the real share and count, on a 0–100 scale', async () => {
+t('a Steam share stays on the page with its source; the AggregateRating is the members\' own reviews only', async () => {
     const h = await boot();
     try {
         const e = await createEntity(h, { name: 'Portal 2', kind: 'game', aliases: [{ type: 'source', value: 'steam-reviews-portal-2' }] });
         for (const v of [true, true, true, false]) await importItem(h, steamItem({ votedUp: v }));
-        const page = await req(h, 'GET', `/e/${e.slug}`);
-        const game = jsonLd(page.text).find((x) => x['@type'] === 'VideoGame');
-        assert.deepStrictEqual(game.aggregateRating, { '@type': 'AggregateRating', ratingValue: 75, ratingCount: 4, bestRating: 100, worstRating: 0 });
+        let page = await req(h, 'GET', `/e/${e.slug}`);
+        assert.deepStrictEqual(jsonLd(page.text).map((x) => x['@type']), ['BreadcrumbList'], 'Steam\'s 75% of the reviews read is not this page\'s rating');
+        assert.ok(!/AggregateRating|ratingValue/.test(page.text));
         assert.match(noScripts(page.text), /75%<\/strong> recommend · 4 reviews · 4 bought on Steam/);
         assert.ok(!/★/.test(page.text));
+
+        // Two members review it: the page's rating is theirs (1–5, their count), with Steam's share still beside it.
+        const body = 'The puzzles build on each other well, the co-op levels are the best part, and it still runs fine.';
+        for (const [name, rating] of [['ana', '5'], ['ben', '4']]) {
+            const r = await req(h, 'POST', `/e/${e.slug}/reviews`, { cookie: cookieFor(userToken({ subject: subject(), username: name })), form: { rating, title: 'Worth it', body } });
+            assert.strictEqual(r.status, 303, r.text);
+        }
+        page = await req(h, 'GET', `/e/${e.slug}`);
+        const ld = jsonLd(page.text);
+        const games = ld.filter((x) => x['@type'] === 'VideoGame');
+        assert.strictEqual(games.length, 1);
+        assert.deepStrictEqual(games[0].aggregateRating, { '@type': 'AggregateRating', ratingValue: 4.5, ratingCount: 2, bestRating: 5, worstRating: 1 });
+        assert.strictEqual((page.text.match(/"AggregateRating"/g) || []).length, 1, 'one rating, and not Steam\'s');
+        assert.ok(!/"ratingValue":75|"bestRating":100/.test(page.text));
+        assert.match(noScripts(page.text), /75%<\/strong> recommend · 4 reviews · 4 bought on Steam/, 'the Steam share is still shown, with its source');
     } finally { await h.stop(); }
 });
 

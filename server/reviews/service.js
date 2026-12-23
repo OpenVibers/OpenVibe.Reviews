@@ -116,7 +116,7 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
                                    FROM review_member_reviews WHERE entity_id = ? AND status = 'published'`),
         memberReview: db.prepare('SELECT * FROM review_member_reviews WHERE id = ?'),
         memberReviewBy: db.prepare('SELECT * FROM review_member_reviews WHERE entity_id = ? AND author = ?'),
-        memberReviewsByAuthor: db.prepare(`SELECT r.id, r.rating, r.title, r.status, r.removed_by, r.created_at, r.updated_at, e.slug, e.name, e.kind
+        memberReviewsByAuthor: db.prepare(`SELECT r.id, r.entity_id, r.rating, r.title, r.status, r.removed_by, r.created_at, r.updated_at, e.slug, e.name, e.kind, e.state
                                            FROM review_member_reviews r JOIN review_entities e ON e.id = r.entity_id
                                            WHERE r.author = ? ORDER BY r.updated_at DESC LIMIT ?`),
         insertMemberReview: db.prepare(`INSERT INTO review_member_reviews (id, entity_id, author, author_name, rating, title, body, relation, created_at, updated_at)
@@ -1438,10 +1438,18 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
             if (!actor || !actor.subject) return [];
             // A review its author deleted is gone from their list (Codex 12-09: it stayed, labelled "removed by an editor");
             // one an editor removed stays, and says so.
-            return (await q.memberReviewsByAuthor.all(actor.subject, limit)).filter((r) => !(r.status === 'removed' && r.removed_by === actor.subject)).map((r) => ({
-                id: r.id, rating: Number(r.rating), title: r.title, removed: r.status === 'removed',
-                at: Number(r.updated_at) || Number(r.created_at), entity: { slug: r.slug, name: r.name, kind: r.kind },
-            }));
+            // A merge leaves the merged entity's slug in place and 301s it, so each review is listed under the entity it now
+            // lives on: its link and its Delete then post to a page that answers, not to a redirect a POST cannot follow.
+            const out = [];
+            for (const r of (await q.memberReviewsByAuthor.all(actor.subject, limit)).filter((x) => !(x.status === 'removed' && x.removed_by === actor.subject))) {
+                const c = r.state === 'merged' ? await q.entity.get(await canonicalOf(r.entity_id)) : null;
+                const e = c || { slug: r.slug, name: r.name, kind: r.kind };
+                out.push({
+                    id: r.id, rating: Number(r.rating), title: r.title, removed: r.status === 'removed',
+                    at: Number(r.updated_at) || Number(r.created_at), entity: { slug: e.slug, name: e.name, kind: e.kind },
+                });
+            }
+            return out;
         },
 
         /** Reviews by OpenVibe members of an entity (merged ones included): their numbers, the newest first, the viewer's own. */
@@ -1536,7 +1544,7 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
                 await q.removeMemberReview.run(who, why, t, t, r.id);
                 await audit(actor, 'member_review.removed', r.entity_id, r.id, { reason: why });
                 await syncEntity(await canonicalOf(r.entity_id));
-                return { removed: true, entity_id: r.entity_id };
+                return { removed: true, entity_id: r.entity_id, by: own ? 'author' : 'editor' };
             });
         },
 
@@ -1603,11 +1611,19 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
         async entitiesOfKind(kind, { limit = 60, offset = 0 } = {}) {
             if (!ENTITY_KINDS.includes(kind)) fail(404, 'kind.not_found', 'No such kind');
             const rows = await q.entitiesOfKind.all(kind, limit, offset);
-            return {
-                total: Number((await q.countOfKind.get(kind)).n),
-                entities: rows.map((x) => ({ ...x, member_count: Number(x.member_count) || 0, member_avg: x.member_avg == null ? null : Math.round(Number(x.member_avg) * 10) / 10,
-                    complaints: x.complaints == null ? null : Number(x.complaints), aggregate_result: x.aggregate_result ? JSON.parse(x.aggregate_result) : null })),
-            };
+            const entities = rows.map((x) => ({ ...x, member_count: Number(x.member_count) || 0, member_avg: x.member_avg == null ? null : Math.round(Number(x.member_avg) * 10) / 10,
+                complaints: x.complaints == null ? null : Number(x.complaints), aggregate_result: x.aggregate_result ? JSON.parse(x.aggregate_result) : null }));
+            // Each score names the sources it came from (their recorded names), so the list can say "Steam: …".
+            const names = new Map();
+            for (const x of entities) {
+                if (!x.aggregate_result) continue;
+                x.aggregate_sources = [];
+                for (const key of x.aggregate_result.sources || []) {
+                    if (!names.has(key)) { const src = await q.source.get(key); names.set(key, src ? src.name : null); }
+                    x.aggregate_sources.push({ key, name: names.get(key) });
+                }
+            }
+            return { total: Number((await q.countOfKind.get(kind)).n), entities };
         },
         async kindCounts() { return Object.fromEntries((await q.kindCounts.all()).map((x) => [x.kind, Number(x.n)])); },
 

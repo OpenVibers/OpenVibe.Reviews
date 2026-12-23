@@ -29,7 +29,6 @@ const seo = require('openvibe-publishing/seo');
 const { renderPage, SITE_SUMMARY } = require('../render/layout');
 const views = require('../render/views');
 // The short home (the owner's rule, 2026-10-30): pick blocks and folds.
-const { ratingForStructuredData } = require('../reviews/aggregate');
 const { publicEntityPage } = require('../reviews/public-provenance');
 const { actorMiddleware, crossSite } = require('./common');
 const { createTermsClient } = require('../reviews/terms');
@@ -42,22 +41,26 @@ const SCHEMA_TYPE = { product: 'Product', game: 'VideoGame', software: 'Software
     employer: 'Organization', landlord: 'Organization', restaurant: 'Restaurant', business: 'LocalBusiness', hosting: 'Organization', app: 'SoftwareApplication', vehicle: 'Product' };
 
 /**
- * JSON-LD for an entity page. Product / Thing with an AggregateRating, and a Review for the
- * summary, exist ONLY when the aggregate exists — i.e. when real signals back it. Without
- * signals the page carries breadcrumbs and nothing that could be read as a rating.
+ * JSON-LD for an entity page. The page's own AggregateRating is the OpenVibe members' reviews on it
+ * (1–5 stars, their real count) and nothing else. A score read from a source (Steam's share of the
+ * reviews read, a shop's rating) stays on the page with its source named, but is never published as
+ * this page's rating: it is another site's number over a sample, and search engines' rules forbid
+ * marking up ratings gathered from other websites. The editors' summary Review exists only while
+ * real signals (or members' reviews) back the page. Without either, only breadcrumbs.
  */
 function structuredData(p, config, members = null) {
     const en = p.entity;
     const origin = config.baseUrl;
     const out = [seo.structuredData.breadcrumbs([{ name: 'OpenVibe.Reviews', url: `${origin}/` }, { name: en.name, url: en.url }])];
-    // The sources' aggregate, else the members' own reviews shown on the page (1–5 stars, their real count).
-    const rating = ratingForStructuredData(p.aggregate && p.aggregate.result)
-        || (members && members.stats.count ? { value: members.stats.average, best: 5, worst: 1, count: members.stats.count } : null);
-    if (!rating) return out;
+    const rating = members && members.stats.count ? { value: members.stats.average, best: 5, worst: 1, count: members.stats.count } : null;
+    const backed = !!(p.aggregate && p.aggregate.result);
+    if (!rating && !backed) return out;
     const type = SCHEMA_TYPE[en.kind] || 'Thing';
-    out.push(type === 'Product'
-        ? seo.structuredData.product({ name: en.name, url: en.url, description: en.description, aggregateRating: rating })
-        : seo.structuredData.ratedThing({ type, name: en.name, url: en.url, description: en.description, aggregateRating: rating }));
+    if (rating) {
+        out.push(type === 'Product'
+            ? seo.structuredData.product({ name: en.name, url: en.url, description: en.description, aggregateRating: rating })
+            : seo.structuredData.ratedThing({ type, name: en.name, url: en.url, description: en.description, aggregateRating: rating }));
+    }
     const pub = p.summary && p.summary.published;
     if (pub && pub.points.some((x) => x.supported)) {
         const text = [pub.overview || '', ...pub.points.filter((x) => x.kind !== 'overview').map((x) => `${x.kind === 'pro' ? 'Pro' : 'Con'}: ${x.text}`)].join('\n').trim();
@@ -134,8 +137,12 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
         return true;
     };
 
-    /** :slug → an active entity, or the right redirect / 410 / 404. */
-    async function locate(req, res, suffix = '') {
+    /**
+     * :slug → an active entity, or the right redirect / 410 / 404. `followMerge` answers a merged slug with the entity it
+     * now lives under instead of a 301, for a POST whose work does not depend on the slug: a browser follows a POST 301
+     * as a GET, and the form's work is lost.
+     */
+    async function locate(req, res, suffix = '', { followMerge = false } = {}) {
         const slug = req.params.slug;
         const e = await svc.findEntity(slug);
         const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
@@ -149,6 +156,7 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
         if (e.state === 'deleted') { gone(req, res); return null; }
         if (e.state === 'merged') {
             const c = await svc.entityById(await svc.canonicalOf(e.id));
+            if (followMerge && c && c.state === 'active') return c;
             res.set('Cache-Control', cache.htmlHeaders({ maxAge: 60 })).redirect(301, `${svc.entityPath(c)}${suffix}${query}`);
             return null;
         }
@@ -183,7 +191,7 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
     // /review: name what you want to review (found, or added by you), then write about it on its page.
     router.get('/mine', wrap(async (req, res) => {
         if (!req.actor.subject) return needSignIn(req, res, 'Sign in with your OpenVibe account to see the reviews you wrote.');
-        send(req, res, 200, views.myReviewsPage({ list: await svc.myMemberReviews(req.actor) }), {
+        send(req, res, 200, views.myReviewsPage({ list: await svc.myMemberReviews(req.actor), deleted: !!req.query.deleted }), {
             title: 'My reviews', robots: 'noindex, nofollow', active: 'mine',
         });
     }));
@@ -218,11 +226,15 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
         }
     }));
     router.post('/e/:slug/reviews/:id/remove', F('reviews.review.write'), form, wrap(async (req, res) => {
-        const e = await locate(req, res, `/reviews/${req.params.id}/remove`);
+        // The review is found by its id, so a form that still names a merged entity's slug (a page from before the merge)
+        // takes the review down rather than turning into a GET that 404s.
+        const e = await locate(req, res, `/reviews/${req.params.id}/remove`, { followMerge: true });
         if (!e) return;
         if (!req.actor.subject) return needSignIn(req, res, 'Sign in with your OpenVibe account.');
-        await svc.removeMemberReview(req.params.id, req.actor, (req.body || {}).reason);
-        res.redirect(303, `${svc.entityPath(e)}#member-reviews`);
+        const done = await svc.removeMemberReview(req.params.id, req.actor, (req.body || {}).reason);
+        // Plan 208: the author hears that their own delete took; from My reviews they go back there.
+        if (done.by === 'author' && (req.body || {}).back === 'mine') return res.redirect(303, '/mine?deleted=1');
+        res.redirect(303, `${svc.entityPath(e)}${done.by === 'author' ? '?deleted=1' : ''}#member-reviews`);
     }));
     // /save: the rating another site's page shows, brought by a member (the Companion fills the query in).
     const saveValues = (src) => {
@@ -285,7 +297,7 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
     }));
     router.get('/search', async (req, res) => {
         const query = String(req.query.q || '').slice(0, 200);
-        send(req, res, 200, views.searchPage({ query, results: query ? await svc.search(query) : [] }), { title: query ? `Search: ${query}` : 'Search', robots: 'noindex, follow', query });
+        send(req, res, 200, views.searchPage({ query, results: query ? await svc.search(query) : [] }), { title: query ? `Search: ${query}` : 'Search', robots: 'noindex, follow', noSearch: true });
     });
 
     router.get('/e/:slug.json', async (req, res) => {
@@ -317,7 +329,9 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
         const seen = await svc.seenRatings(e);
         const records = await svc.records(e);
         const signedIn = !!req.actor.subject;
-        send(req, res, status, views.entityPage(p, { discussion, actor: req.actor, flash: req.query.saved ? 'Saved.' : null, members, elsewhere, seen, records, reviewError, reviewValues }), {
+        // "Your review is deleted" only to a signed-in person who has no review shown here: the query alone proves nothing.
+        const deleted = !!req.query.deleted && signedIn && !members.mine;
+        send(req, res, status, views.entityPage(p, { discussion, actor: req.actor, flash: req.query.saved ? 'Saved.' : deleted ? 'Your review is deleted. No one sees it now.' : null, members, elsewhere, seen, records, reviewError, reviewValues }), {
             decision: p.decision, title: e.name, cache: discussion.state === 'ok' || signedIn ? null : 'public', path: svc.entityPath(e),
             styles: ['kit.css'], localStyles: ['css/outcomes.css'],
             description: e.description && !svc.LOCAL_KINDS.has(e.kind) ? e.description
