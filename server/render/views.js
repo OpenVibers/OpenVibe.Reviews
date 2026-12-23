@@ -561,7 +561,17 @@ function aggregateSection(p) {
     const r = p.aggregate.result;
     const c = r.components;
     const byId = new Map([...p.signals, ...p.inactive_signals].map((s) => [s.signal_id, s]));
-    const sourceName = (id) => { const s = byId.get(id); return s && s.provenance && s.provenance.source_name ? s.provenance.source_name : 'Source'; };
+    // The plain source label ("Steam"), never the ingest name with its app id.
+    const sourceName = (id) => { const s = byId.get(id); return s ? sourceShortName(s.provenance && s.provenance.source_name, s.source_key) : 'Source'; };
+    // The inputs grouped by source: each source named once, with its count; its signal links stay one fold away.
+    const groups = new Map();
+    for (const i of r.inputs) {
+        const sid = typeof i === 'string' ? i : i.signal_id;
+        const s = byId.get(sid);
+        const key = s ? s.source_key : '';
+        if (!groups.has(key)) groups.set(key, { name: sourceName(sid), ids: [] });
+        groups.get(key).ids.push(sid);
+    }
     // The sample and, where the source recorded one, the purchase evidence inside it. Never a count we did not keep.
     const inComponent = (x) => x.inputs.map((id) => byId.get(id)).filter(Boolean);
     const bought = (x) => inComponent(x).filter(purchased).length;
@@ -581,7 +591,8 @@ function aggregateSection(p) {
 <details><summary>How this score was worked out</summary>
 <p class="rv-muted">Aggregate revision ${String(p.aggregate.revision)}, computed ${dateWords(p.aggregate.computed_at)} from ${String(r.inputs.length)} signal${r.inputs.length === 1 ? '' : 's'} of ${String(r.sources.length)} source${r.sources.length === 1 ? '' : 's'}, observed ${dateWords(r.observed.earliest)} to ${dateWords(r.observed.latest)}. <a href="/about#method">Method ${r.method}</a>.</p>
 <ul>${r.computation.map((line) => html`<li><code>${line}</code></li>`)}</ul>
-<p>Inputs: ${r.inputs.map((i, k) => { const sid = typeof i === 'string' ? i : i.signal_id; return html`${k ? ', ' : ''}<a href="#${sid}">${sourceName(sid)}: ${sid}</a>`; })}</p>
+<p>Inputs by source:</p><ul class="rv-agg-inputs">${[...groups.values()].map((g) => html`<li><b>${g.name}</b> · ${n(g.ids.length)} signal${g.ids.length === 1 ? '' : 's'}
+<details><summary>Signal IDs</summary><p>${g.ids.map((sid, k) => html`${k ? ', ' : ''}<a href="#${sid}">${sid}</a>`)}</p></details></li>`)}</ul>
 ${r.excluded.length ? html`<p>Left out:</p><ul>${r.excluded.map((x) => html`<li><a href="#${x.signal_id}">${sourceName(x.signal_id)}: ${x.signal_id}</a>: ${REASON_LABEL[x.reason] || x.reason}${x.note ? html` — ${x.note}` : ''}</li>`)}</ul>` : html`<p class="rv-muted">Nothing was left out.</p>`}
 </details></section>`;
 }
