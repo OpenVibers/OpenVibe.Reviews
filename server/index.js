@@ -30,20 +30,21 @@ const { createPgTelemetrySink, startTelemetryRetention } = require('openvibe-sdk
  * its own database (start's `givenDb`), which stays open. `exit` and `signals` are injectable so a test can watch
  * the stop and no test process installs signal handlers.
  */
-function createLifecycle({ server, db, valkey = null, platform, timers = [], telemetry = null, retention = null, closeDb = true, exit, signals, log, subscriptions = null, background = null, analytics = null } = {}) {
+function createLifecycle({ server, db, valkey = null, platform, timers = [], telemetry = null, retention = null, closeDb = true, exit, signals, log, subscriptions = null, background = null, traffic = null } = {}) {
     return gracefulStop({
         name: 'Reviews', server, log, drainMs: 8000, deadlineMs: 10000, deadlineExitCode: 0, exit, signals,
         stop: [
             () => timers.forEach((t) => { clearInterval(t); clearTimeout(t); }),
             () => platform.outbox.stop(),
             () => { if (subscriptions) subscriptions.stop(); },
-            () => { if (analytics) return analytics.stop(); },
         ],
         close: [
             async () => { if (retention) await retention.stop(); if (telemetry) await telemetry.stop(); },
             async () => { if (background) await background(); },
             () => { if (closeDb) return db.close(); },
             () => { if (valkey) return valkey.close(); },
+            // Last: the requests drained above are counted too (forService bounds it to 1 s).
+            () => traffic?.stop(),
         ],
     });
 }
@@ -122,7 +123,7 @@ async function start({ config, db: givenDb = null, now = () => Date.now(), fetch
         });
     }
 
-    const lifecycle = createLifecycle({ server, db, telemetry, retention, platform, timers, closeDb: !givenDb, signals, exit, log, subscriptions, analytics: app.locals.analytics,
+    const lifecycle = createLifecycle({ server, db, telemetry, retention, platform, timers, closeDb: !givenDb, signals, exit, log, subscriptions, traffic: app.locals.traffic,
         background: async () => { stopping = true; if (reconciling) await reconciling; } });
 
     async function stop() {

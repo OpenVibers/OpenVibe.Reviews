@@ -150,7 +150,7 @@ function fakeCommunity() {
  * (default false) turns on the per-address and per-actor limits; limitsNow is the per-actor limiter's
  * clock; log is Reviews' logger (default quiet).
  */
-async function boot({ env = {}, sources = fakeSources(), community = null, now, workers = false, rateLimits = false, limitsNow = null, log = quiet, indexnow, telemetrySink = null, send = null } = {}) {
+async function boot({ env = {}, sources = fakeSources(), community = null, now, workers = false, rateLimits = false, limitsNow = null, log = quiet, indexnow, telemetrySink = null, send = null, upstream = null } = {}) {
     const config = load({
         NODE_ENV: 'test', PORT: '0', HOST: '127.0.0.1', BASE_URL: 'http://reviews.test',
         OV_NETWORK_URL: ISSUER, OV_NETWORK_INTERNAL_URL: '', REVIEWS_GATE_MIN_WORDS: '20',
@@ -160,6 +160,8 @@ async function boot({ env = {}, sources = fakeSources(), community = null, now, 
         ...env,
     });
     const fetchImpl = async (url, opts) => {
+        // A test's own stand-in answers first (a response), or passes the call on (undefined).
+        if (upstream) { const answer = await upstream(url, opts); if (answer !== undefined) return answer; }
         const u = new URL(url);
         // The ingest chassis' Sources client mints a client-credentials token here (no network in tests).
         if (u.pathname === '/oauth/token') {

@@ -512,30 +512,6 @@ ${q ? html`<nav class="rv-ew-kinds" aria-label="What it is">${KINDS.map((k) => (
 </section>`;
 }
 
-// The glossary's kind order (plan-link-graph-1218 piece 2): sites first, then the things said
-// about them; any other kind follows alphabetically so a new registry kind still renders.
-const GLOSSARY_KINDS = [['site', 'Sites'], ['concept', 'Concepts'], ['product', 'Products'], ['service', 'Services'], ['feature', 'Features']];
-
-/** /glossary: every term the network registry links to, grouped by kind, each linking to its best page. */
-function glossaryPage({ terms = [], version = '' } = {}) {
-    const byKind = new Map();
-    for (const term of terms) {
-        if (!byKind.has(term.kind)) byKind.set(term.kind, []);
-        byKind.get(term.kind).push(term);
-    }
-    for (const list of byKind.values()) list.sort((a, b) => a.label.localeCompare(b.label));
-    const ordered = [...GLOSSARY_KINDS.filter(([k]) => byKind.has(k)),
-        ...[...byKind.keys()].filter((k) => !GLOSSARY_KINDS.some(([g]) => g === k)).sort().map((k) => [k, k])];
-    if (!ordered.length) {
-        return html`<h1>Glossary</h1><p>Nothing is in the network glossary yet. When the term registry has entries, they will be listed here.</p>`;
-    }
-    const row = (t) => html`<dt><a href="${t.url}">${t.label}</a></dt>${t.summary ? html`<dd>${t.summary}${t.site ? html` <span class="muted">(${t.site})</span>` : ''}</dd>` : (t.site ? html`<dd class="muted">${t.site}</dd>` : '')}${t.aliases && t.aliases.length ? html`<dd class="muted">Also called: ${t.aliases.join(', ')}</dd>` : ''}`;
-    return html`<h1>Glossary</h1>
-<p class="muted">${terms.length} term${terms.length === 1 ? '' : 's'} OpenVibe links to, from the network registry${version ? html` (version ${version})` : ''}. Each one links to the best page for it: a site, a docs section, a tool or a wiki article.</p>
-<nav aria-label="Glossary sections"><ul>${ordered.map(([k, label]) => html`<li><a href="#glossary-${k}">${label} (${byKind.get(k).length})</a></li>`)}</ul></nav>
-${ordered.map(([k, label]) => html`<section><h2 id="glossary-${k}">${label}</h2><dl>${byKind.get(k).map(row)}</dl></section>`)}`;
-}
-
 function aboutPage() {
     return html`<section><h1>How OpenVibe.Reviews works</h1>
 <h2 id="signals">Where the numbers come from</h2>
@@ -1006,7 +982,7 @@ function itemPage({ item, candidates, error = null }) {
 
 module.exports = {
     everywherePage,
-    home, homeJsonLd, aboutPage, glossaryPage, searchPage, entityPage, historyPage, summaryRevisionPage, correctionPage,
+    home, homeJsonLd, aboutPage, searchPage, entityPage, historyPage, summaryRevisionPage, correctionPage,
     editorHome, newEntityPage, editEntityPage, itemPage, signInPage, errorBody, epath, signalValue, KIND_LABEL,
     reviewStartPage, myReviewsPage, kindPage, elsewhereLinks, savePage, KIND_PLURAL, signalRow, aggregateSection,
 };

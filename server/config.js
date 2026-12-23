@@ -58,6 +58,10 @@ function load(env = process.env) {
             scope: 'profile theme',
         },
         cookies: { secure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : isProduction },
+        // Request analytics (openvibe-sdk analytics.forService, server/app.js): off unless ANALYTICS_INGEST_URL is set, with a
+        // 32-byte ANALYTICS_VISITOR_KEY and the client secret; never on in a restore drill (REVIEWS_DRILL=1).
+        analytics: { ingestUrl: String(env.ANALYTICS_INGEST_URL || '').trim(), visitorKey: String(env.ANALYTICS_VISITOR_KEY || '') },
+        drill: /^(1|true|yes|on)$/i.test(String(env.REVIEWS_DRILL || '').trim()),
 
         // IndexNow (openvibe-shared/indexnow): a key makes search engines recrawl an entity page the
         // moment it appears, changes or leaves the index (the key file is served at /<key>.txt). Unset →
