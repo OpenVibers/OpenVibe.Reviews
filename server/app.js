@@ -23,6 +23,7 @@ const { createHome } = require('./reviews/home');
 const { createMachine } = require('./http/machine');
 const { createEvents } = require('./http/events');
 const { createActorLimits } = require('./http/actor-limits');
+const { forService } = require('openvibe-sdk/analytics');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const VERSION = require('../package.json').version;
@@ -75,6 +76,17 @@ function createApp({ config, telemetry = null, svc, viewers, platform, sources, 
     const valkey = config.valkey.url ? require('openvibe-sdk/valkey').createValkey({ url: config.valkey.url, prefix: config.valkey.prefix, log }) : null;
     const metrics = require('openvibe-shared/metrics').instrument(app, { service: 'reviews', release: release.release });
     if (telemetry) app.use(telemetry.middleware());   // request telemetry (server/index.js)
+    // Request counting into Network's ingest (openvibe-sdk analytics.forService): null and nothing mounted unless
+    // ANALYTICS_INGEST_URL is set, in a drill, or (one warning) without the client secret or visitor key. `mounts` are
+    // the prefixes the routers below are mounted at, so a route is counted as /api/v1/entities/:ref, not /entities/:ref.
+    const traffic = forService({
+        service: 'Reviews', baseUrl: config.baseUrl, networkUrl: config.networkInternalUrl,
+        clientId: config.oauth.clientId, clientSecret: config.oauth.clientSecret,
+        ingestUrl: config.analytics.ingestUrl, visitorKey: config.analytics.visitorKey,
+        drill: config.drill, mounts: ['/auth', '/internal', '/api/v1'], log, fetch: fetchImpl,
+    });
+    if (traffic) app.use(traffic);
+    app.locals.traffic = traffic;
     metrics.registry.gauge({
         name: 'reviews_event_outbox', help: 'Events in the outbox by state', labelNames: ['state'],
         collect: lagged(async () => [{ labels: { state: 'pending' }, value: await platform.outbox.pending() }, { labels: { state: 'rejected' }, value: await platform.outbox.rejected() }], []),
