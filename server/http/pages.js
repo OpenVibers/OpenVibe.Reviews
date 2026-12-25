@@ -290,9 +290,26 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
         const e = await locate(req, res, '.json');
         if (!e) return;
         const p = await svc.page(e, req.actor);
+        const out = p.editor ? p : publicEntityPage(p);
+        // The score in the words the HTML uses ("Steam: 75% of 4 reviews read recommend"), worked out from the
+        // page's own source keys before the public projection drops them: the JSON then names the same source.
+        if (out.aggregate) out.aggregate = { ...out.aggregate, score_line: scoreLine(p) };
         res.status(200).set('Cache-Control', req.actor.kind === 'anonymous' ? cache.htmlHeaders({ maxAge: 60 }) : cache.htmlHeaders({ private: true })).set('Vary', 'Cookie, Authorization').set('X-Robots-Tag', p.decision.robots)
-            .json({ ...(p.editor ? p : publicEntityPage(p)), decision: { indexable: p.decision.indexable, robots: p.decision.robots, reasons: p.decision.codes } });
+            .json({ ...out, decision: { indexable: p.decision.indexable, robots: p.decision.robots, reasons: p.decision.codes } });
     });
+
+    /** The aggregate's score line as text, or null. An older aggregate's bare input IDs take type and source from its signals. */
+    function scoreLine(p) {
+        const r = p.aggregate && p.aggregate.result;
+        if (!r || !r.components) return null;
+        const sig = new Map([...(p.signals || []), ...(p.inactive_signals || [])].map((s) => [s.signal_id, s]));
+        const inputs = (r.inputs || []).map((i) => {
+            if (typeof i !== 'string') return i;
+            const s = sig.get(i);
+            return s ? { signal_id: i, type: s.type, source_key: s.source_key } : { signal_id: i };
+        });
+        return views.kindScoreText({ ...r, inputs }, p.sources) || null;
+    }
 
     async function discussionFor(e, actor, ip) {
         if (!platform.community.configured) return { state: 'unavailable', reason: 'OpenVibe.Community is not configured on this server' };
