@@ -372,7 +372,7 @@ function recordLine(x) {
  * "Steam: 93.7% of 159 reviews read recommend". "Read" is said only when every input is a single review or rating; a
  * source's own totals keep its count. A share that rounds to 0% or 100% without being exactly that says its true count.
  */
-function kindScoreLine(result, sources) {
+function kindScoreText(result, sources) {
     const c = result.components || {};
     const named = new Map((sources || []).map((s) => [s.key, s.name]));
     const inputs = new Map((result.inputs || []).filter((i) => i && typeof i === 'object').map((i) => [i.signal_id, i]));
@@ -405,8 +405,13 @@ function kindScoreLine(result, sources) {
     }
     // One source for every part is said once; otherwise each part carries its own.
     const shared = parts.every((x) => x.label === parts[0].label);
-    if (shared) return html`${parts[0] && parts[0].label ? `${parts[0].label}: ` : ''}${parts.map((x) => x.text).join(' · ')}`;
-    return html`${parts.map((x) => (x.label ? `${x.label}: ${x.text}` : x.text)).join(' · ')}`;
+    if (shared) return `${parts[0] && parts[0].label ? `${parts[0].label}: ` : ''}${parts.map((x) => x.text).join(' · ')}`;
+    return parts.map((x) => (x.label ? `${x.label}: ${x.text}` : x.text)).join(' · ');
+}
+
+/** The list row's line, escaped for the page; /e/:slug.json carries the same words as plain text (kindScoreText). */
+function kindScoreLine(result, sources) {
+    return html`${kindScoreText(result, sources)}`;
 }
 
 /** /k/:kind — everything of one kind, the most reviewed by members first, then by their official records. */
@@ -984,5 +989,5 @@ module.exports = {
     everywherePage,
     home, homeJsonLd, aboutPage, searchPage, entityPage, historyPage, summaryRevisionPage, correctionPage,
     editorHome, newEntityPage, editEntityPage, itemPage, signInPage, errorBody, epath, signalValue, KIND_LABEL,
-    reviewStartPage, myReviewsPage, kindPage, elsewhereLinks, savePage, KIND_PLURAL, signalRow, aggregateSection,
+    reviewStartPage, myReviewsPage, kindPage, kindScoreText, elsewhereLinks, savePage, KIND_PLURAL, signalRow, aggregateSection,
 };
