@@ -75,7 +75,7 @@ t('a source rating is shown on the page but never published as its AggregateRati
         assert.deepStrictEqual(ld.map((x) => x['@type']), ['BreadcrumbList'], 'the shop\'s 4.4 is not this page\'s rating');
         assert.ok(!/AggregateRating|ratingValue/.test(page.text));
         const visible = noScripts(page.text);
-        assert.match(visible, /<strong>4\.4 \/ 5<\/strong> · 321 ratings/);
+        assert.match(visible, /Source: <strong>4\.4 \/ 5<\/strong> average of 321 ratings</);
         assert.ok(!page.text.includes(item.id));
 
         await deliver(h, sourcesEvent('sources.item.removed', h.sources.remove(item.id, 'takedown'), { reason: 'takedown' }));
@@ -97,7 +97,7 @@ t('a Steam share stays on the page with its source; the AggregateRating is the m
         let page = await req(h, 'GET', `/e/${e.slug}`);
         assert.deepStrictEqual(jsonLd(page.text).map((x) => x['@type']), ['BreadcrumbList'], 'Steam\'s 75% of the reviews read is not this page\'s rating');
         assert.ok(!/AggregateRating|ratingValue/.test(page.text));
-        assert.match(noScripts(page.text), /75%<\/strong> recommend · 4 reviews · 4 bought on Steam/);
+        assert.match(noScripts(page.text), /Steam: <strong>75%<\/strong> of 4 reviews read recommend · 4 bought on Steam/);
         assert.ok(!/★/.test(page.text));
 
         // Two members review it: the page's rating is theirs (1–5, their count), with Steam's share still beside it.
@@ -113,7 +113,7 @@ t('a Steam share stays on the page with its source; the AggregateRating is the m
         assert.deepStrictEqual(games[0].aggregateRating, { '@type': 'AggregateRating', ratingValue: 4.5, ratingCount: 2, bestRating: 5, worstRating: 1 });
         assert.strictEqual((page.text.match(/"AggregateRating"/g) || []).length, 1, 'one rating, and not Steam\'s');
         assert.ok(!/"ratingValue":75|"bestRating":100/.test(page.text));
-        assert.match(noScripts(page.text), /75%<\/strong> recommend · 4 reviews · 4 bought on Steam/, 'the Steam share is still shown, with its source');
+        assert.match(noScripts(page.text), /Steam: <strong>75%<\/strong> of 4 reviews read recommend · 4 bought on Steam/, 'the Steam share is still shown, with its source');
     } finally { await h.stop(); }
 });
 
@@ -137,7 +137,7 @@ t('every public page reads without JavaScript; sitemaps, feeds and robots follow
         assert.strictEqual(robots(page.text), 'index, follow');
         assert.strictEqual(page.headers.get('cache-control'), 'public, max-age=60, stale-while-revalidate=3600');
         const text = noScripts(page.text);
-        for (const needle of ['Portal 2', '50%</strong> recommend', 'Half of the sample recommends it', 'Steam · read', 'Steam', 'How this score was worked out', '/history', '/correct', 'Discussion']) assert.ok(text.includes(needle), needle);
+        for (const needle of ['Portal 2', 'Steam: <strong>50%</strong> of 2 reviews read recommend', 'Half of the sample recommends it', 'Steam · read', 'Steam', 'How this score was worked out', '/history', '/correct', 'Discussion']) assert.ok(text.includes(needle), needle);
         assert.ok(jsonLd(page.text).some((x) => x['@type'] === 'Review'));
         sm = await req(h, 'GET', '/sitemaps/entities-1.xml');
         assert.ok(sm.text.includes(`http://reviews.test/e/${e.slug}`));

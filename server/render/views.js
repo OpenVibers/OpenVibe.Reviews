@@ -368,19 +368,23 @@ function recordLine(x) {
 }
 
 /**
- * A list row's imported score, each part named by the sources of its own inputs and scoped to what was read:
+ * An imported score, each part named by the sources of its own inputs and scoped to what was read:
  * "Steam: 93.7% of 159 reviews read recommend". "Read" is said only when every input is a single review or rating; a
  * source's own totals keep its count. A share that rounds to 0% or 100% without being exactly that says its true count.
+ * Each part is { component, label, pre, figure, rest }: the Games list joins them as text, a game's own page makes
+ * the figure large. Inputs without a type or source key (older aggregates) take them from typeOf/sourceOf.
  */
-function kindScoreText(result, sources) {
+function scoreParts(result, sources, { typeOf = () => null, sourceOf = () => null } = {}) {
     const c = result.components || {};
     const named = new Map((sources || []).map((s) => [s.key, s.name]));
-    const inputs = new Map((result.inputs || []).filter((i) => i && typeof i === 'object').map((i) => [i.signal_id, i]));
-    const allOf = (part, type) => part.inputs && part.inputs.length > 0 && part.inputs.every((id) => inputs.get(id) && inputs.get(id).type === type);
+    const inputs = new Map((result.inputs || []).map((i) => (typeof i === 'string' ? { signal_id: i } : i))
+        .filter((i) => i && typeof i === 'object').map((i) => [i.signal_id, i]));
+    const field = (id, k, fallback) => { const i = inputs.get(id); return (i && i[k]) || fallback(id) || null; };
+    const allOf = (part, type) => part.inputs && part.inputs.length > 0 && part.inputs.every((id) => field(id, 'type', typeOf) === type);
     // A part's own sources: its inputs' source keys. With no per-input key, only a one-source aggregate is attributable.
     const labelOf = (part) => {
         const ids = part.inputs || [];
-        const keys = ids.map((id) => inputs.get(id) && inputs.get(id).source_key);
+        const keys = ids.map((id) => field(id, 'source_key', sourceOf));
         let own = ids.length && keys.every(Boolean) ? [...new Set(keys)] : null;
         if (!own && (result.sources || []).length === 1) own = result.sources;
         return own ? [...new Set(own.map((k) => sourceShortName(named.get(k) || null, k)))].join(', ') : '';
@@ -392,7 +396,9 @@ function kindScoreText(result, sources) {
         const of = `${n(r.total)} review${r.total === 1 ? '' : 's'}${read}`;
         const p = Number(r.positive);
         const near = Number.isFinite(p) && r.total > 0 && ((r.percent <= 0 && p > 0) ? 'under 0.1%' : (r.percent >= 100 && p < r.total) ? 'over 99.9%' : null);
-        parts.push({ label: labelOf(r), text: near ? `${n(p)} of ${of} recommend (${near})` : `${r.percent}% of ${of} recommend` });
+        parts.push(near
+            ? { component: 'recommendation', label: labelOf(r), pre: '', figure: n(p), rest: `of ${of} recommend (${near})` }
+            : { component: 'recommendation', label: labelOf(r), pre: '', figure: `${r.percent}%`, rest: `of ${of} recommend` });
     }
     if (c.rating) {
         const r = c.rating;
@@ -400,10 +406,15 @@ function kindScoreText(result, sources) {
         // A perfect-looking average that is not every rating at the top says it is just under.
         const rated = (r.inputs || []).map((id) => inputs.get(id)).filter((i) => i && i.rating_best > 0);
         const top = r.on_scale ? r.on_scale.value >= r.on_scale.best : r.percent >= 100;
-        const under = top && rated.some((i) => i.rating_value < i.rating_best) ? 'just under ' : '';
-        parts.push({ label: labelOf(r), text: `${under}${r.on_scale ? `${r.on_scale.value} / ${r.on_scale.best}` : `${r.percent}%`} average of ${n(r.count)} rating${r.count === 1 ? '' : 's'}${read}` });
+        const under = top && rated.some((i) => i.rating_value < i.rating_best) ? 'just under' : '';
+        parts.push({ component: 'rating', label: labelOf(r), pre: under, figure: r.on_scale ? `${r.on_scale.value} / ${r.on_scale.best}` : `${r.percent}%`, rest: `average of ${n(r.count)} rating${r.count === 1 ? '' : 's'}${read}` });
     }
-    // One source for every part is said once; otherwise each part carries its own.
+    return parts;
+}
+
+/** An imported score as one line of plain text (the Games list, /e/:slug.json); one source for every part is said once. */
+function kindScoreText(result, sources) {
+    const parts = scoreParts(result, sources).map((x) => ({ label: x.label, text: [x.pre, x.figure, x.rest].filter(Boolean).join(' ') }));
     const shared = parts.every((x) => x.label === parts[0].label);
     if (shared) return `${parts[0] && parts[0].label ? `${parts[0].label}: ` : ''}${parts.map((x) => x.text).join(' · ')}`;
     return parts.map((x) => (x.label ? `${x.label}: ${x.text}` : x.text)).join(' · ');
@@ -588,11 +599,16 @@ function aggregateSection(p) {
     };
     const ratePurchase = c.rating ? purchasePhrase(c.rating) : '';
     const recPurchase = c.recommendation ? purchasePhrase(c.recommendation) : '';
-    // One plain line first; the revision, when it was computed and the method live in the Computation fold.
-    const recLine = c.recommendation ? html`<p class="rv-agg"><strong>${c.recommendation.percent}%</strong> recommend · ${n(c.recommendation.total)} review${c.recommendation.total === 1 ? '' : 's'}${recPurchase ? html` · ${recPurchase}` : ''}</p>` : '';
-    const rateLine = c.rating ? html`<p class="rv-agg"><strong>${c.rating.on_scale ? `${c.rating.on_scale.value} / ${c.rating.on_scale.best}` : `${c.rating.percent}%`}</strong> · ${n(c.rating.count)} rating${c.rating.count === 1 ? '' : 's'}${ratePurchase ? html` · ${ratePurchase}` : ''}</p>` : '';
+    // One plain line per score first, worded as on the Games list (its source, and "of N reviews read" only when
+    // every input is a single review this site read); the revision, when and the method live in the fold below.
+    const sig = (id) => byId.get(id);
+    const parts = scoreParts(r, [...byId.values()].map((s) => ({ key: s.source_key, name: s.provenance && s.provenance.source_name })), {
+        typeOf: (id) => sig(id) && sig(id).type, sourceOf: (id) => sig(id) && sig(id).source_key,
+    });
+    const purchase = { recommendation: recPurchase, rating: ratePurchase };
+    const lines = parts.map((x) => html`<p class="rv-agg">${x.label ? `${x.label}: ` : ''}${x.pre ? `${x.pre} ` : ''}<strong>${x.figure}</strong> ${x.rest}${purchase[x.component] ? html` · ${purchase[x.component]}` : ''}</p>`);
     return html`<section class="rv-aggregate">${head}
-<div class="rv-agg-box">${recLine}${rateLine}</div>
+<div class="rv-agg-box">${lines}</div>
 <details><summary>How this score was worked out</summary>
 <p class="rv-muted">Aggregate revision ${String(p.aggregate.revision)}, computed ${dateWords(p.aggregate.computed_at)} from ${String(r.inputs.length)} signal${r.inputs.length === 1 ? '' : 's'} of ${String(r.sources.length)} source${r.sources.length === 1 ? '' : 's'}, observed ${dateWords(r.observed.earliest)} to ${dateWords(r.observed.latest)}. <a href="/about#method">Method ${r.method}</a>.</p>
 <ul>${r.computation.map((line) => html`<li><code>${line}</code></li>`)}</ul>

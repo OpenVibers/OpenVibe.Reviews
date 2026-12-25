@@ -85,13 +85,13 @@ t('outcome 3: every rating carries its sample, and the purchases inside the samp
         await importItem(h, signal('steam-reviews-portal-2', 'nay', { voted_up: false, steam_purchase: false, received_for_free: false }));
         const game = await portal(h);
         const page = (await req(h, 'GET', `/e/${game.slug}`)).text;
-        assert.match(page, /<strong>66\.7%<\/strong> recommend · 3 reviews · 2 bought on Steam/);
+        assert.match(page, /Steam: <strong>66\.7%<\/strong> of 3 reviews read recommend · 2 bought on Steam/);
 
         addShop(h);
         await importItem(h, productItem({ value: 4.2, best: 5, count: 120, url: 'https://shop.example/p/portal-2' }));
         const product = await createEntity(h, { name: 'Widget 3000', kind: 'product', aliases: [{ type: 'source', value: 'shop-example' }] });
         const shopPage = (await req(h, 'GET', `/e/${product.slug}`)).text;
-        assert.match(shopPage, /<strong>4\.2 \/ 5<\/strong> · 120 ratings/);
+        assert.match(shopPage, /Example shop ratings: <strong>4\.2 \/ 5<\/strong> average of 120 ratings</);
 
         // A members' rating carries its own sample too.
         const ana = cookieFor(userToken({ subject: subject(), username: 'ana' }));
@@ -166,7 +166,7 @@ t('outcome 7: sources sit side by side, each with its own count', async () => {
         const steamCard = cards.slice(steamAt);
         assert.match(shopCard, /4\.2 \/ 5<\/span> <span class="rv-muted">from 120 ratings/);
         assert.match(steamCard, /50%<\/span> <span class="rv-muted">recommend from 2 reviews/);
-        assert.match(page, /<strong>4\.2 \/ 5<\/strong> · 120 ratings/, 'the aggregate keeps the rating sample');
-        assert.match(page, /<strong>50%<\/strong> recommend · 2 reviews · 2 bought on Steam/, 'the aggregate keeps the recommendation sample');
+        assert.match(page, /Example shop ratings: <strong>4\.2 \/ 5<\/strong> average of 120 ratings</, 'the aggregate keeps the rating sample');
+        assert.match(page, /Steam: <strong>50%<\/strong> of 2 reviews read recommend · 2 bought on Steam/, 'the aggregate keeps the recommendation sample');
     } finally { await h.stop(); }
 });
