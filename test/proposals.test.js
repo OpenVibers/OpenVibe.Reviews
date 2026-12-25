@@ -51,6 +51,13 @@ t('the service manifest proposal is a valid registry.service-manifest@1 and list
     for (const ev of produced) assert.ok(m.eventsProduced.includes(ev), `undeclared event ${ev}`);
 });
 
+t('the manifest notes say the page rating comes from members\' reviews only, as the JSON-LD does', () => {
+    const m = JSON.parse(fs.readFileSync(path.join(DOCS, 'service-manifest-proposal.json'), 'utf8'));
+    assert.match(m.notes, /AggregateRating comes from OpenVibe members' reviews only/);
+    assert.match(m.notes, /never as the page's rating/);
+    assert.doesNotMatch(m.notes, /only when signals back it/, 'the old wording said source signals could carry the rating');
+});
+
 t('the nine authority tables exist; a fresh database holds no content', async () => {
     const fresh = await require('./db').testDb();
     const db = fresh.db;

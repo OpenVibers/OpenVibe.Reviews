@@ -412,12 +412,17 @@ function scoreParts(result, sources, { typeOf = () => null, sourceOf = () => nul
     return parts;
 }
 
-/** A list row's imported score as one line of text; one source for every part is said once. */
-function kindScoreLine(result, sources) {
+/** An imported score as one line of plain text (the Games list, /e/:slug.json); one source for every part is said once. */
+function kindScoreText(result, sources) {
     const parts = scoreParts(result, sources).map((x) => ({ label: x.label, text: [x.pre, x.figure, x.rest].filter(Boolean).join(' ') }));
     const shared = parts.every((x) => x.label === parts[0].label);
-    if (shared) return html`${parts[0] && parts[0].label ? `${parts[0].label}: ` : ''}${parts.map((x) => x.text).join(' · ')}`;
-    return html`${parts.map((x) => (x.label ? `${x.label}: ${x.text}` : x.text)).join(' · ')}`;
+    if (shared) return `${parts[0] && parts[0].label ? `${parts[0].label}: ` : ''}${parts.map((x) => x.text).join(' · ')}`;
+    return parts.map((x) => (x.label ? `${x.label}: ${x.text}` : x.text)).join(' · ');
+}
+
+/** The list row's line, escaped for the page; /e/:slug.json carries the same words as plain text (kindScoreText). */
+function kindScoreLine(result, sources) {
+    return html`${kindScoreText(result, sources)}`;
 }
 
 /** /k/:kind — everything of one kind, the most reviewed by members first, then by their official records. */
@@ -1000,5 +1005,5 @@ module.exports = {
     everywherePage,
     home, homeJsonLd, aboutPage, searchPage, entityPage, historyPage, summaryRevisionPage, correctionPage,
     editorHome, newEntityPage, editEntityPage, itemPage, signInPage, errorBody, epath, signalValue, KIND_LABEL,
-    reviewStartPage, myReviewsPage, kindPage, elsewhereLinks, savePage, KIND_PLURAL, signalRow, aggregateSection,
+    reviewStartPage, myReviewsPage, kindPage, kindScoreText, elsewhereLinks, savePage, KIND_PLURAL, signalRow, aggregateSection,
 };
