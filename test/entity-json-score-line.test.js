@@ -6,10 +6,15 @@ const assert = require('assert');
 const { boot, req, steamItem, importItem, createEntity, deliver, sourcesEvent, suite } = require('./helpers');
 
 const t = suite('entity-json-score-line');
-const listLine = (html, slug) => {
-    const row = (html.match(new RegExp(`<li><a href="/e/${slug}">[\\s\\S]*?</li>`)) || [''])[0];
-    return ((row.match(/ · <span class="rv-muted">([^<]*)<\/span>/) || [])[1] || '').replace(/&#39;/g, '\'').replace(/&amp;/g, '&');
+// The game's row in the Games list (its <li> may carry attributes, such as the views ref). The row must be there: a
+// missing row would read as "no score" and let the withdrawn check below pass for nothing.
+const listRow = (html, slug) => {
+    const row = (html.match(new RegExp(`<li\\b[^>]*><a href="/e/${slug}">[\\s\\S]*?</li>`)) || [])[0];
+    assert.ok(row, `the Games list has a row for ${slug}`);
+    return row;
 };
+const scoreOf = (row) => ((row.match(/ · <span class="rv-muted">([^<]*)<\/span>/) || [])[1] || '').replace(/&#39;/g, '\'').replace(/&amp;/g, '&');
+const listLine = (html, slug) => scoreOf(listRow(html, slug));
 
 t('the JSON twin names the source and says "of N reviews read", word for word as the Games list', async () => {
     const h = await boot();
@@ -44,6 +49,11 @@ t('the JSON twin names the source and says "of N reviews read", word for word as
         for (const it of items) await deliver(h, sourcesEvent('sources.item.removed', h.sources.remove(it.id, 'takedown'), { reason: 'takedown' }));
         const gone = (await req(h, 'GET', `/e/${e.slug}.json`)).json;
         assert.ok(!gone.aggregate || gone.aggregate.score_line == null, JSON.stringify(gone.aggregate));
-        assert.ok(!listLine((await req(h, 'GET', '/k/game')).text, e.slug).includes('recommend'));
+        const goneRow = listRow((await req(h, 'GET', '/k/game')).text, e.slug);
+        assert.ok(!scoreOf(goneRow).includes('recommend'), goneRow);
+        // The check can fail: the same row with a score put back into it is caught.
+        const planted = goneRow.replace(/<\/li>$/, ' · <span class="rv-muted">Steam: 75% of 4 reviews read recommend</span></li>');
+        assert.ok(scoreOf(planted).includes('recommend'), planted);
+        assert.throws(() => listRow('<ul class="rv-kind-list"></ul>', e.slug), /has a row/);
     } finally { await h.stop(); }
 });
