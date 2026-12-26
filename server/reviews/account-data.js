@@ -9,17 +9,20 @@
  *                            added and the corrections they sent (review_corrections.submitted_by) stay, made
  *                            authorless ('deleted'): other people's reviews and the editors' answers hang under them
  *   theirs, deleted          an unpublished summary draft (review_summary_drafts.owner) is theirs alone
- *   kept                     the editorial audit log (review_audit): who decided what is the record editors answer for
+ *   kept                     the editorial audit log (review_audit): who decided what is the record editors answer for;
+ *                            the summary revisions an editor wrote (review_summary_revisions.author): immutable, the
+ *                            published record, shown to readers as "an editor"
  */
 const { createAccountData } = require('openvibe-sdk/account-data');
 
 const TABLES = [
     { table: 'review_audit', subject: 'actor', file: null, erase: { keep: 'the editorial record editors answer for' } },
+    { table: 'review_summary_revisions', subject: 'author', file: null, erase: { keep: 'published summary revisions are immutable: the editorial record editors answer for' } },
 ];
 
-// The rows extraErase handles: what the person added to an entity, and their draft, stay with the entity made
-// authorless; the guard needs their names.
-const GUARDED = ['review_entities', 'review_entity_aliases', 'review_entity_links', 'review_summary_drafts'];
+// The rows extraExport and extraErase handle: their reviews (deleted), what the person added to an entity (stays with
+// the entity made authorless) and their draft (deleted); the guard needs their names.
+const GUARDED = ['review_member_reviews', 'review_entities', 'review_entity_aliases', 'review_entity_links', 'review_summary_drafts'];
 
 // The person's sections of an export, one file each, newest first; the record's own key breaks a tie, so a cut at
 // the cap is the same cut every time.
