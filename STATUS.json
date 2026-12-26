@@ -11,7 +11,7 @@
   "sdk": "openvibe-sdk v0.247.0",
   "shared": "openvibe-shared v4.524.0",
   "packages": [
-    "openvibe-publishing v1.16.0",
+    "openvibe-publishing v1.17.0",
     "openvibe-shared v4.524.0",
     "openvibe-sdk v0.247.0"
   ],
@@ -45,5 +45,5 @@
     "SDK outbox events and Search index documents",
     "per-actor limits (openvibe-sdk/limits)"
   ],
-  "updated": "2026-12-25"
+  "updated": "2026-12-26"
 }
