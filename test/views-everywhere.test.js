@@ -6,6 +6,7 @@
  * once ov-views.js is there. A review an editor removed carries neither, for anyone.
  */
 const assert = require('assert');
+const fs = require('fs');
 const vm = require('vm');
 const { boot, req, suite, userToken, editorToken, cookieFor, subject } = require('./helpers');
 
@@ -82,8 +83,9 @@ function runOpen(script, { connected = true } = {}) {
     const attrs = { 'data-rv-open': '', 'data-ov-view-count': 'reviews:entity:ent_1' };
     const el = { isConnected: connected, getAttribute: (k) => (k in attrs ? attrs[k] : null), removeAttribute: (k) => { delete attrs[k]; } };
     const win = {
-        document: { querySelector: (sel) => (sel === '[data-rv-open]' && 'data-rv-open' in attrs ? el : null) },
+        document: { querySelector: (sel) => (sel === '[data-rv-open]' && 'data-rv-open' in attrs ? el : null), addEventListener: () => {} },
         setTimeout: (fn) => { timers.push(fn); return timers.length; },
+        addEventListener: () => {},
     };
     win.window = win;
     const ctx = vm.createContext(win);
@@ -127,5 +129,132 @@ t('the page opens its ref once, after ov-views.js arrives; never for a page alre
         let tries = 0;
         while (c.tick()) tries++;
         assert.strictEqual(tries, 79);
+    } finally { await h.stop(); }
+});
+
+
+/**
+ * One browser tab of an entity page: the pinned openvibe-shared ov-views.js and the page's open script on a test clock,
+ * with a boost.js stand-in that keeps its contract: while it runs, a link swaps the page in place (the old header leaves
+ * the document, the new page's inline script runs once); after controller.stop() every move is a normal load (pagehide,
+ * then a new tab).
+ */
+function entityTab(script, viewsSrc, clock, sent, { path, ref, viewsLate = false }) {
+    const timers = new Map();
+    let serial = 0;
+    const header = (r) => {
+        const attrs = { 'data-rv-open': '', 'data-ov-view-count': r };
+        return { isConnected: true, getAttribute: (k) => (k in attrs ? attrs[k] : null), removeAttribute: (k) => { delete attrs[k]; } };
+    };
+    let current = ref ? header(ref) : null;
+    const location = { pathname: path, search: '', hash: '', hostname: 'openvibe.reviews', reloads: 0, reload() { this.reloads++; } };
+    const document = Object.assign(new EventTarget(), {
+        hidden: false, readyState: 'interactive',
+        querySelector: (sel) => (sel === '[data-rv-open]' && current && current.getAttribute('data-rv-open') != null ? current : null),
+        querySelectorAll: () => [],
+        getElementById: () => null,
+    });
+    const boost = { stopped: false, stop() { this.stopped = true; } };
+    const window = Object.assign(new EventTarget(), {
+        document, location, navigator: {},
+        fetch(url, opts) { sent.push(...JSON.parse(opts.body).events); return new Promise(() => {}); },
+    });
+    const ctx = vm.createContext({
+        window, document, navigator: {}, URL, console, Date: { now: () => clock.now },
+        setTimeout(fn, ms) { timers.set(++serial, { fn, at: clock.now + (ms || 0) }); return serial; },
+        clearTimeout(id) { timers.delete(id); },
+    });
+    const pageScript = /<script>([\s\S]*)<\/script>/.exec(script)[1];
+    if (!viewsLate) vm.runInContext(viewsSrc, ctx);
+    if (current) vm.runInContext(pageScript, ctx);
+    window.OVBoost = { controller: boost };          // boost.js is deferred: it starts at DOMContentLoaded
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    window.dispatchEvent(new Event('load'));
+    const me = {
+        window, location, boost, gone: false,
+        views() { vm.runInContext(viewsSrc, ctx); },
+        follow(to, nextRef) {
+            if (!boost.stopped) {
+                location.pathname = to;
+                if (current) current.isConnected = false;
+                current = nextRef ? header(nextRef) : null;
+                if (current) vm.runInContext(pageScript, ctx);
+                document.dispatchEvent(new Event('ov:boost:load'));
+                return me;
+            }
+            window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }));
+            me.gone = true;
+            return entityTab(script, viewsSrc, clock, sent, { path: to, ref: nextRef });
+        },
+        tick(ms) {
+            const until = clock.now + ms;
+            for (;;) {
+                const next = me.gone ? null : [...timers].filter(([, x]) => x.at <= until).sort((a, b) => a[1].at - b[1].at)[0];
+                if (!next) break;
+                clock.now = next[1].at;
+                timers.delete(next[0]);
+                next[1].fn();
+            }
+            clock.now = until;
+        },
+    };
+    return me;
+}
+
+t('opened-then-boost-away: leaving an entity page for another ends its reading clock there (review on 59ae0730)', async () => {
+    const h = await boot();
+    try {
+        const ana = cookieFor(userToken({ subject: subject(), username: 'ana' }));
+        assert.strictEqual((await req(h, 'POST', '/review', { cookie: ana, form: { kind: 'employer', name: 'Acme Corp' } })).status, 303);
+        const page = (await req(h, 'GET', '/e/acme-corp')).text;
+        const script = /<script>\(function\(\)\{var el=document\.querySelector\('\[data-rv-open\]'\)[\s\S]*?<\/script>/.exec(page)[0];
+        const viewsSrc = fs.readFileSync(require.resolve('openvibe-shared/ov-views'), 'utf8');
+        const sent = [];
+        const clock = { now: 50000 };
+        const reading = (id) => sent.filter((x) => x.how === 'open' && x.ref.id === id).map((x) => x.seconds);
+        const A = 'reviews:entity:ent_a', B = 'reviews:entity:ent_b';
+
+        // Open A, stay 1 s, follow a link to B and stay on B for 60 s.
+        let a = entityTab(script, viewsSrc, clock, sent, { path: '/e/a', ref: A });
+        a.tick(1000);
+        let b = a.follow('/e/b', B);
+        b.tick(60000);
+        b.window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }));
+        assert.deepStrictEqual(reading('ent_a'), [0, 1], "A's reading clock kept counting while B was shown");
+        assert.deepStrictEqual(reading('ent_b'), [0, 5, 60, 60], "B's own reading is counted");
+        assert.ok(a.boost.stopped && a.gone, 'the move off a page whose reading clock runs is a normal load');
+
+        // ov-views.js arrives after boost.js started: the open holds boost then.
+        sent.length = 0;
+        a = entityTab(script, viewsSrc, clock, sent, { path: '/e/a', ref: A, viewsLate: true });
+        assert.ok(!a.boost.stopped, 'boost is held before anything is opened');
+        a.tick(300);
+        a.views();
+        a.tick(300);
+        assert.ok(a.boost.stopped, 'the late open left boost running');
+        a.tick(2050);
+        b = a.follow('/e/b', B);
+        b.tick(60000);
+        assert.deepStrictEqual(reading('ent_a'), [0, 2], "A's clock kept counting after a late open");
+
+        // Reached by a boosted move from a page with no clock (home), the entity page holds boost from then on.
+        sent.length = 0;
+        const home = entityTab(script, viewsSrc, clock, sent, { path: '/', ref: null });
+        assert.ok(!home.boost.stopped, 'a page with no reading clock stops boost');
+        a = home.follow('/e/a', A);
+        assert.strictEqual(a, home, 'the move from home was not boosted');
+        assert.ok(home.boost.stopped, 'the swapped-in entity page left boost running');
+        a.tick(3000);
+        b = a.follow('/e/b', B);
+        b.tick(60000);
+        assert.deepStrictEqual(reading('ent_a'), [0, 3], "A's clock kept counting after a boosted swap from home");
+
+        // Back to a page boost had pushed loads it; a step within the same page (#part) does not.
+        home.location.hash = '#reviews';
+        home.window.dispatchEvent(new Event('popstate'));
+        assert.strictEqual(home.location.reloads, 0, 'a step within the page reloads it');
+        home.location.pathname = '/';
+        home.window.dispatchEvent(new Event('popstate'));
+        assert.strictEqual(home.location.reloads, 1, 'Back to another page leaves the entity page shown');
     } finally { await h.stop(); }
 });

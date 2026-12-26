@@ -132,6 +132,7 @@ endpoints are loopback for `/metrics`.
 - Views are openvibe-shared `ov-views.js` (OpenVibe.Media's store), never a counter here: a public card carries
   `data-ov-view="reviews:entity:<id>"` or `reviews:review:<id>` (the id Search knows it by) and a count place in its
   meta line; the entity page opens its ref. A removed review carries neither (`test/views-everywhere.test.js`).
+  `open()` keeps a reading clock until pagehide, so once it runs the page stops boost.js: leaving is a normal load.
 
 ## Key Pitfalls
 

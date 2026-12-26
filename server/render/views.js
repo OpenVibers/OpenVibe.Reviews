@@ -87,9 +87,19 @@ const viewCount = (ref = null, { open = false } = {}) => raw(` <span class="rv-v
 // The entity page's own open (OpenVibeViews.open: at once, at 5 s and 60 s on screen). The navbar loads ov-views.js
 // because the page has a count place; this waits for it (up to 12 s), opens the item its header names once, and
 // never for a page already left (a boost swap away). Constant text: the ref is read from the page, never written here.
+// open() (openvibe-shared v4.531.0) keeps the page's reading clock until pagehide and returns no way to end it, and a
+// boost swap fires no pagehide: the clock of the page left would go on counting while the next page is shown. So once
+// the clock runs, boost.js is stopped (OVBoost.controller.stop(), at once for a page swapped in, at DOMContentLoaded or
+// load for one opened before boost.js started): the move off the page is a normal load, whose pagehide ends the clock
+// with the time spent on this page. Back or Forward to a page boost had pushed then loads it; a #part step stays put.
+// (The same as OpenVibe.Meme's meme page.)
 const OPEN_SCRIPT = '<script>(function(){var el=document.querySelector(\'[data-rv-open]\');if(!el)return;el.removeAttribute(\'data-rv-open\');'
-    + 'var s=String(el.getAttribute(\'data-ov-view-count\')||\'\').split(\':\'),n=0;if(s.length<3)return;'
-    + '(function go(){if(!el.isConnected)return;var v=window.OpenVibeViews;if(v&&typeof v.open===\'function\'){try{v.open({service:s[0],kind:s[1],id:s.slice(2).join(\':\')});}catch(x){}return;}'
+    + 'var s=String(el.getAttribute(\'data-ov-view-count\')||\'\').split(\':\'),n=0,at=null,held=false;if(s.length<3)return;'
+    + 'function here(){try{return window.location.pathname+window.location.search;}catch(x){return \'\';}}'
+    + 'function hold(){var b=window.OVBoost&&window.OVBoost.controller;if(held||!b||typeof b.stop!==\'function\')return;held=true;b.stop();'
+    + 'window.addEventListener(\'popstate\',function(){if(here()!==at)window.location.reload();});}'
+    + '(function go(){if(!el.isConnected)return;var v=window.OpenVibeViews;if(v&&typeof v.open===\'function\'){try{v.open({service:s[0],kind:s[1],id:s.slice(2).join(\':\')});}catch(x){}'
+    + 'at=here();hold();if(!held){document.addEventListener(\'DOMContentLoaded\',hold);window.addEventListener(\'load\',hold);}return;}'
     + 'if(++n<80)setTimeout(go,150);})();})();</script>';
 /** Only http(s) URLs become links; anything else is shown as nothing. */
 function safeUrl(u) { try { const x = new URL(String(u || '')); return x.protocol === 'http:' || x.protocol === 'https:' ? x.toString() : null; } catch { return null; } }
