@@ -21,8 +21,15 @@ const TABLES = [
 ];
 
 // The rows extraExport and extraErase handle: their reviews (deleted), what the person added to an entity (stays with
-// the entity made authorless) and their draft (deleted); the guard needs their names.
-const GUARDED = ['review_member_reviews', 'review_entities', 'review_entity_aliases', 'review_entity_links', 'review_summary_drafts'];
+// the entity made authorless) and their draft (deleted); the guard needs their names and the owner columns that code
+// finds a person's rows by (since openvibe-sdk 0.252.0 a bare name is refused).
+const GUARDED = [
+    { table: 'review_member_reviews', handles: ['author'] },
+    { table: 'review_entities', handles: ['created_by'] },
+    { table: 'review_entity_aliases', handles: ['created_by', 'removed_by'] },
+    { table: 'review_entity_links', handles: ['created_by', 'ended_by'] },
+    { table: 'review_summary_drafts', handles: ['owner'] },
+];
 
 // The person's sections of an export, one file each, newest first; the record's own key breaks a tie, so a cut at
 // the cap is the same cut every time.
