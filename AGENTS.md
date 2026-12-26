@@ -133,6 +133,8 @@ endpoints are loopback for `/metrics`.
   `data-ov-view="reviews:entity:<id>"` or `reviews:review:<id>` (the id Search knows it by) and a count place in its
   meta line; the entity page opens its ref. A removed review carries neither (`test/views-everywhere.test.js`).
   `open()` keeps a reading clock until pagehide, so once it runs the page stops boost.js: leaving is a normal load.
+  `stop()` does not end a move already under way: a page a move has begun to leave never opens, and a swap that still
+  lands after the clock started reloads the page shown.
 
 ## Key Pitfalls
 

@@ -135,9 +135,10 @@ t('the page opens its ref once, after ov-views.js arrives; never for a page alre
 
 /**
  * One browser tab of an entity page: the pinned openvibe-shared ov-views.js and the page's open script on a test clock,
- * with a boost.js stand-in that keeps its contract: while it runs, a link swaps the page in place (the old header leaves
- * the document, the new page's inline script runs once); after controller.stop() every move is a normal load (pagehide,
- * then a new tab).
+ * with a boost.js stand-in that keeps its contract: while it runs, a link swaps the page in place (ov:boost:before, the
+ * fetch, then the old header leaves the document, the new page's inline script runs once, ov:boost:load); after
+ * controller.stop() every move started is a normal load (pagehide, then a new tab), but a move already started still
+ * swaps (boost.js checks stop only when a move starts). A reload is a normal load of the page shown.
  */
 function entityTab(script, viewsSrc, clock, sent, { path, ref, viewsLate = false }) {
     const timers = new Map();
@@ -146,8 +147,17 @@ function entityTab(script, viewsSrc, clock, sent, { path, ref, viewsLate = false
         const attrs = { 'data-rv-open': '', 'data-ov-view-count': r };
         return { isConnected: true, getAttribute: (k) => (k in attrs ? attrs[k] : null), removeAttribute: (k) => { delete attrs[k]; } };
     };
-    let current = ref ? header(ref) : null;
-    const location = { pathname: path, search: '', hash: '', hostname: 'openvibe.reviews', reloads: 0, reload() { this.reloads++; } };
+    let current = ref ? header(ref) : null, currentRef = ref;
+    const location = {
+        pathname: path, search: '', hash: '', hostname: 'openvibe.reviews', reloads: 0,
+        reload() {
+            this.reloads++;
+            if (me.gone) return;
+            window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }));
+            me.gone = true;
+            me.reloaded = entityTab(script, viewsSrc, clock, sent, { path: this.pathname, ref: currentRef });
+        },
+    };
     const document = Object.assign(new EventTarget(), {
         hidden: false, readyState: 'interactive',
         querySelector: (sel) => (sel === '[data-rv-open]' && current && current.getAttribute('data-rv-open') != null ? current : null),
@@ -173,18 +183,32 @@ function entityTab(script, viewsSrc, clock, sent, { path, ref, viewsLate = false
     const me = {
         window, location, boost, gone: false,
         views() { vm.runInContext(viewsSrc, ctx); },
-        follow(to, nextRef) {
-            if (!boost.stopped) {
-                location.pathname = to;
-                if (current) current.isConnected = false;
-                current = nextRef ? header(nextRef) : null;
-                if (current) vm.runInContext(pageScript, ctx);
-                document.dispatchEvent(new Event('ov:boost:load'));
-                return me;
+        follow(to, nextRef) { return me.start(to, nextRef).finish(); },
+        /** A click on a link: the move starts now; finish() is its fetch answering. announced: false holds ov:boost:before
+         * back (boost.js first awaits route-transition.js) until announce() or finish(). */
+        start(to, nextRef, { announced = true } = {}) {
+            if (boost.stopped) {
+                window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }));
+                me.gone = true;
+                const next = entityTab(script, viewsSrc, clock, sent, { path: to, ref: nextRef });
+                return { announce() {}, finish: () => next };
             }
-            window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }));
-            me.gone = true;
-            return entityTab(script, viewsSrc, clock, sent, { path: to, ref: nextRef });
+            let said = false;
+            const announce = () => { if (!said) { said = true; document.dispatchEvent(new Event('ov:boost:before')); } };
+            if (announced) announce();
+            return {
+                announce,
+                finish() {
+                    announce();
+                    location.pathname = to;
+                    if (current) current.isConnected = false;
+                    current = nextRef ? header(nextRef) : null;
+                    currentRef = nextRef;
+                    if (current) vm.runInContext(pageScript, ctx);
+                    document.dispatchEvent(new Event('ov:boost:load'));
+                    return me.gone ? me.reloaded : me;
+                },
+            };
         },
         tick(ms) {
             const until = clock.now + ms;
@@ -256,5 +280,55 @@ t('opened-then-boost-away: leaving an entity page for another ends its reading c
         home.location.pathname = '/';
         home.window.dispatchEvent(new Event('popstate'));
         assert.strictEqual(home.location.reloads, 1, 'Back to another page leaves the entity page shown');
+    } finally { await h.stop(); }
+});
+
+t('pending-boost-before-late-open: a move under way when ov-views.js arrives ends the page\'s clock, or it never opens (review on 159c499e)', async () => {
+    const h = await boot();
+    try {
+        const ana = cookieFor(userToken({ subject: subject(), username: 'ana' }));
+        assert.strictEqual((await req(h, 'POST', '/review', { cookie: ana, form: { kind: 'employer', name: 'Acme Corp' } })).status, 303);
+        const page = (await req(h, 'GET', '/e/acme-corp')).text;
+        const script = /<script>\(function\(\)\{var el=document\.querySelector\('\[data-rv-open\]'\)[\s\S]*?<\/script>/.exec(page)[0];
+        const viewsSrc = fs.readFileSync(require.resolve('openvibe-shared/ov-views'), 'utf8');
+        const sent = [];
+        const clock = { now: 90000 };
+        const reading = (id) => sent.filter((x) => x.how === 'open' && x.ref.id === id).map((x) => x.seconds);
+        const A = 'reviews:entity:ent_a', B = 'reviews:entity:ent_b';
+
+        // A waits for ov-views.js; a boosted move to B starts; ov-views.js arrives while B's fetch is pending; B lands.
+        let a = entityTab(script, viewsSrc, clock, sent, { path: '/e/a', ref: A, viewsLate: true });
+        a.tick(300);
+        let move = a.start('/e/b', B);
+        a.views();
+        a.tick(3000);
+        assert.deepStrictEqual(reading('ent_a'), [], 'a page a move has begun to leave is not opened');
+        let b = move.finish();
+        assert.strictEqual(b, a, 'the move under way was a swap');
+        assert.ok(b.boost.stopped, "B's open stops boost");
+        b.tick(60000);
+        b.window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }));
+        assert.deepStrictEqual(reading('ent_a'), [], 'A never counted');
+        assert.deepStrictEqual(reading('ent_b'), [0, 5, 60, 60], "B's own reading is counted");
+        assert.strictEqual(a.location.reloads, 0, 'no reload needed');
+
+        // The same, but A opens before boost announces the move (it awaits route-transition.js first): the swap that
+        // still lands reloads B, and that pagehide ends A's clock with A's time only; B is counted once, by its load.
+        sent.length = 0;
+        a = entityTab(script, viewsSrc, clock, sent, { path: '/e/a', ref: A, viewsLate: true });
+        a.tick(300);
+        move = a.start('/e/b', B, { announced: false });
+        a.views();
+        a.tick(300);
+        assert.ok(a.boost.stopped, 'A opened and stopped boost');
+        move.announce();
+        a.tick(2000);
+        b = move.finish();
+        assert.strictEqual(a.location.reloads, 1, 'the swap that landed after A opened is reloaded');
+        assert.ok(a.gone && b && b !== a, 'B is a fresh load');
+        assert.deepStrictEqual(reading('ent_a'), [0, 2], "A's clock ends when the swap lands, with A's time");
+        b.tick(60000);
+        b.window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }));
+        assert.deepStrictEqual(reading('ent_b'), [0, 5, 60, 60], 'B counted once, by its own load');
     } finally { await h.stop(); }
 });
