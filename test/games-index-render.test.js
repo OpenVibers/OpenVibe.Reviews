@@ -14,7 +14,14 @@ t('rendered Games rows keep imported and member scores apart', () => {
   const games = String(views.kindPage({ kind: 'game', page: 1, total: 2, entities: rows }));
   assert.ok(games.includes('95% of 20 reviews recommend'), 'imported score renders');
   assert.ok(games.includes('12 reviews') && games.includes('4.4'), 'member score is separate');
-  assert.ok(!games.includes('Withdrawn</b></a><br><span class="rv-muted">No member reviews yet</span> · <span'), 'withdrawn source score stays hidden');
+  // The withdrawn game's own row (its <li> carries the views ref) must be there before its score can be missing from it.
+  const withdrawn = (games.match(/<li\b[^>]*><a href="\/e\/withdrawn">[\s\S]*?<\/li>/) || [])[0];
+  assert.ok(withdrawn && withdrawn.includes('No member reviews yet'), games);
+  const scored = (row) => / · <span class="rv-muted">/.test(row) || row.includes('recommend');
+  assert.ok(!scored(withdrawn), `withdrawn source score stays hidden: ${withdrawn}`);
+  const shown = String(views.kindPage({ kind: 'game', page: 1, total: 1, entities: [{ ...rows[1], aggregate_result: aggregate }] }));
+  const shownRow = (shown.match(/<li\b[^>]*><a href="\/e\/withdrawn">[\s\S]*?<\/li>/) || [])[0];
+  assert.ok(shownRow && scored(shownRow), `the check catches a score rendered in the row: ${shown}`);
   const apps = String(views.kindPage({ kind: 'app', page: 1, total: 1, entities: [{ ...rows[0], kind: 'app' }] }));
   assert.ok(!apps.includes('95% of 20 reviews'), 'other kinds do not show Games scores');
 });
