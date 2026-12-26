@@ -78,6 +78,19 @@ const REASON_LABEL = {
 };
 
 function epath(entity) { return `/e/${e(entity.slug)}`; }
+// Views (openvibe-shared ov-views.js, OpenVibe.Media's one view store; the owner 12-25: "add the views feature to
+// everything else"). An item's ref is the one Search knows it by (owner:type:id), so a page and a card on any site count
+// the same item. Only what everyone may see carries one: a removed review never does. A card with data-ov-view counts
+// its impressions; the count place fills itself with the eye and the number, or stays empty when it is not known.
+const viewRef = (kind, id) => `reviews:${kind}:${id}`;
+const viewCount = (ref = null, { open = false } = {}) => raw(` <span class="rv-views" data-ov-view-count${ref ? `="${ssr.escapeHtml(ref)}"` : ''}${open ? ' data-rv-open' : ''}></span>`);
+// The entity page's own open (OpenVibeViews.open: at once, at 5 s and 60 s on screen). The navbar loads ov-views.js
+// because the page has a count place; this waits for it (up to 12 s), opens the item its header names once, and
+// never for a page already left (a boost swap away). Constant text: the ref is read from the page, never written here.
+const OPEN_SCRIPT = '<script>(function(){var el=document.querySelector(\'[data-rv-open]\');if(!el)return;el.removeAttribute(\'data-rv-open\');'
+    + 'var s=String(el.getAttribute(\'data-ov-view-count\')||\'\').split(\':\'),n=0;if(s.length<3)return;'
+    + '(function go(){if(!el.isConnected)return;var v=window.OpenVibeViews;if(v&&typeof v.open===\'function\'){try{v.open({service:s[0],kind:s[1],id:s.slice(2).join(\':\')});}catch(x){}return;}'
+    + 'if(++n<80)setTimeout(go,150);})();})();</script>';
 /** Only http(s) URLs become links; anything else is shown as nothing. */
 function safeUrl(u) { try { const x = new URL(String(u || '')); return x.protocol === 'http:' || x.protocol === 'https:' ? x.toString() : null; } catch { return null; } }
 function notice(kind, text) { return html`<p class="rv-notice rv-${kind}" role="status">${text}</p>`; }
@@ -209,7 +222,7 @@ function boardCard(x) {
         basis = `${n(c.rating.count)} ratings`;
     }
     const pct = share == null ? 0 : Math.max(0, Math.min(100, Number(share)));
-    return html`<li><a class="rv-card" href="${epath(x.entity)}"><span class="rv-card-head"><b>${x.entity.name}</b> <span class="rv-tag">${KIND_LABEL[x.entity.kind]}</span></span>${big ? html`<span class="rv-score"><span class="rv-big">${big}</span> <span class="rv-muted">${label}</span></span>
+    return html`<li><a class="rv-card" href="${epath(x.entity)}" data-ov-view="${viewRef('entity', x.entity.id)}"><span class="rv-card-head"><b>${x.entity.name}</b> <span class="rv-card-side"><span class="rv-tag">${KIND_LABEL[x.entity.kind]}</span>${viewCount()}</span></span>${big ? html`<span class="rv-score"><span class="rv-big">${big}</span> <span class="rv-muted">${label}</span></span>
 <span class="rv-meter" aria-hidden="true"><span style="width:${pct.toFixed(1)}%"></span></span><span class="rv-basis">${basis}${c && c.recommendation && c.rating ? html` · ${c.rating.on_scale ? `${c.rating.on_scale.value} / ${c.rating.on_scale.best}` : `${c.rating.percent}%`} from ${n(c.rating.count)} ratings` : ''}</span>`
         : html`<span class="rv-basis">No score yet: no source has said enough.</span>`}</a></li>`;
 }
@@ -228,8 +241,8 @@ function paragraphs(text) {
 }
 
 function memberReviewItem(r, { entity, editor }) {
-    return html`<li><article class="rv-mr" id="${r.id}"><header>${stars(r.rating)} <b>${r.title}</b></header>
-<p class="rv-muted">Written here by ${r.author_name}${r.relation ? html` · ${r.relation}` : ''} · ${dateWords(r.created_at)}${r.edited ? ' (edited)' : ''}</p>
+    return html`<li data-ov-view="${viewRef('review', r.id)}"><article class="rv-mr" id="${r.id}"><header>${stars(r.rating)} <b>${r.title}</b></header>
+<p class="rv-muted">Written here by ${r.author_name}${r.relation ? html` · ${r.relation}` : ''} · ${dateWords(r.created_at)}${r.edited ? ' (edited)' : ''}${viewCount()}</p>
 <div class="rv-mr-body">${paragraphs(r.body)}</div>
 ${r.mine ? html`<form method="post" action="${epath(entity)}/reviews/${r.id}/remove" class="rv-inline"><button type="submit" class="rv-link-button">Delete my review</button></form>`
         : editor ? html`<form method="post" action="${epath(entity)}/reviews/${r.id}/remove" class="rv-inline"><input type="text" name="reason" placeholder="Reason (kept in the log)" aria-label="Reason for removing" maxlength="300"> <button type="submit" class="rv-link-button">Remove</button></form>` : ''}
@@ -334,7 +347,7 @@ ${deleted ? notice('ok', 'Your review is deleted. No one sees it now, and it is 
 ${list.length ? html`<p class="rv-lede">Every review you wrote on OpenVibe.Reviews, the newest change first. Open one to rewrite it.</p>
 <ul class="rv-mine">${list.map((r) => html`<li class="rv-mine-row"><a href="${path(r)}#write"><b>${r.entity.name}</b></a>
 <span class="rv-mine-rate" aria-label="${String(r.rating)} of 5 stars"><span aria-hidden="true">${'★'.repeat(r.rating)}</span></span>
-<span class="rv-mine-title">${r.title}</span> <time datetime="${new Date(r.at).toISOString()}">${day(r.at)}</time>${r.removed
+<span class="rv-mine-title">${r.title}</span> <time datetime="${new Date(r.at).toISOString()}">${day(r.at)}</time>${r.removed ? '' : viewCount(viewRef('review', r.id))}${r.removed
         ? html` <span class="rv-tag">removed by an editor</span> <span class="rv-muted">Others no longer see it.</span>`
         : html` <form method="post" action="${path(r)}/reviews/${r.id}/remove" class="rv-mine-del"><input type="hidden" name="back" value="mine"><button type="submit" class="rv-link-button" aria-label="Delete my review of ${r.entity.name}">Delete my review</button></form>`}</li>`)}</ul>
 ${note}`
@@ -431,8 +444,8 @@ function kindPage({ kind, page, total, entities }) {
     return html`${crumbs([{ name: 'Reviews', url: '/' }, { name: KIND_PLURAL[kind] }])}
 <article class="rv-article"><h1>${KIND_PLURAL[kind]}</h1>
 <p><a class="rv-button" href="/review?kind=${kind}">Review ${LOCAL.has(kind) ? 'one near you' : `a${/^[aeiou]/i.test(KIND_LABEL[kind]) ? 'n' : ''} ${KIND_LABEL[kind].toLowerCase()}`}</a></p>
-${entities.length ? html`<ul class="rv-kind-list">${entities.map((x) => html`<li><a href="${epath(x)}"><b>${x.name}</b></a>${x.description && LOCAL.has(x.kind) ? html` <span class="rv-muted">${x.description}</span>` : ''}
-<br>${x.member_count ? html`${stars(x.member_avg)} <span class="rv-muted">${String(x.member_avg)} from ${n(x.member_count)} review${x.member_count === 1 ? '' : 's'}</span>` : html`<span class="rv-muted">No member reviews yet</span>`}${kind === 'game' && x.aggregate_result ? html` · <span class="rv-muted">${kindScoreLine(x.aggregate_result, x.aggregate_sources)}</span>` : ''}${recordLine(x)}</li>`)}</ul>`
+${entities.length ? html`<ul class="rv-kind-list">${entities.map((x) => html`<li data-ov-view="${viewRef('entity', x.id)}"><a href="${epath(x)}"><b>${x.name}</b></a>${x.description && LOCAL.has(x.kind) ? html` <span class="rv-muted">${x.description}</span>` : ''}
+<br>${x.member_count ? html`${stars(x.member_avg)} <span class="rv-muted">${String(x.member_avg)} from ${n(x.member_count)} review${x.member_count === 1 ? '' : 's'}${viewCount()}</span>` : html`<span class="rv-muted">No member reviews yet${viewCount()}</span>`}${kind === 'game' && x.aggregate_result ? html` · <span class="rv-muted">${kindScoreLine(x.aggregate_result, x.aggregate_sources)}</span>` : ''}${recordLine(x)}</li>`)}</ul>`
         : html`<p class="rv-muted">None yet. The first review adds one.</p>`}
 ${pages > 1 ? html`<nav class="rv-pager" aria-label="Pages">${page > 1 ? html`<a href="/k/${kind}?page=${String(page - 1)}">Newer</a> ` : ''}Page ${String(page)} of ${String(pages)}${page < pages ? html` <a href="/k/${kind}?page=${String(page + 1)}">More</a>` : ''}</nav>` : ''}
 </article>`;
@@ -484,7 +497,7 @@ function home({ entities, total, editor, recent = [], kinds = {}, stats = null, 
 <ul class="rv-kinds">${browse.map((k) => html`<li><a href="/k/${k}"><b>${KIND_PLURAL[k]}</b><span class="rv-muted">${kinds[k] ? `${n(kinds[k])} here` : 'Be the first'}</span></a></li>`)}</ul>
 <p><a class="rv-button" href="/review">Write a review</a> <a href="/everywhere">Search every review site</a></p></section>
 ${recent.length ? html`<section class="sc-sec" aria-labelledby="rv-recent-h"><h2 id="rv-recent-h">Latest reviews from members</h2>
-<ul class="rv-recent">${recent.map((r) => html`<li><a href="/e/${r.entity.slug}#${r.id}"><span class="rv-card-head"><b>${r.entity.name}</b> <span class="rv-tag">${KIND_LABEL[r.entity.kind]}</span></span>${stars(r.rating)} <b>${r.title}</b><br><span class="rv-muted">${r.body.length > 160 ? `${r.body.slice(0, 157)}…` : r.body}</span><br><span class="rv-muted">Written here by ${r.author_name} · ${dateWords(r.created_at)}</span></a></li>`)}</ul></section>` : ''}
+<ul class="rv-recent">${recent.map((r) => html`<li><a href="/e/${r.entity.slug}#${r.id}" data-ov-view="${viewRef('review', r.id)}"><span class="rv-card-head"><b>${r.entity.name}</b> <span class="rv-tag">${KIND_LABEL[r.entity.kind]}</span></span>${stars(r.rating)} <b>${r.title}</b><br><span class="rv-muted">${r.body.length > 160 ? `${r.body.slice(0, 157)}…` : r.body}</span><br><span class="rv-muted">Written here by ${r.author_name} · ${dateWords(r.created_at)}${viewCount()}</span></a></li>`)}</ul></section>` : ''}
 <section id="entities" class="sc-sec" aria-labelledby="rv-board-h"><h2 id="rv-board-h">Scores from sources</h2>
 ${entities.length ? html`<p class="sc-lede">Each score comes from named sources. Open one to see every signal behind it, when it was read, and how the number was worked out.</p><ul class="rv-board">${entities.map(boardCard)}</ul>`
         : html`<p class="rv-muted">Nothing yet. Entities appear here once a source has stated something about them (or an editor has published a summary).</p>`}
@@ -566,7 +579,7 @@ function aboutPage() {
 function searchPage({ query, results }) {
     return html`<section><h1>Search</h1>
 <form action="/search" method="get" class="rv-form" role="search"><label>Name <input name="q" type="search" placeholder="An employer, landlord, restaurant or host" value="${query}"></label><button type="submit">Search</button></form>
-${query ? (results.length ? html`<ul>${results.map((x) => html`<li><a href="${epath(x)}">${x.name}</a> <span class="rv-tag">${KIND_LABEL[x.kind]}</span></li>`)}</ul>` : html`<p class="rv-muted">No entity matches.</p>`) : ''}</section>`;
+${query ? (results.length ? html`<ul>${results.map((x) => html`<li data-ov-view="${viewRef('entity', x.id)}"><a href="${epath(x)}">${x.name}</a> <span class="rv-tag">${KIND_LABEL[x.kind]}</span>${viewCount()}</li>`)}</ul>` : html`<p class="rv-muted">No entity matches.</p>`) : ''}</section>`;
 }
 
 function aggregateSection(p) {
@@ -802,7 +815,7 @@ function entityPage(p, { discussion, actor, flash, members = null, elsewhere = [
     const otherNames = p.aliases.filter((a) => a.type === 'name' && a.value !== en.name);
     return html`${crumbs([{ name: 'Reviews', url: '/' }, { name: en.name }])}
 <article class="rv-entity">
-<header><h1>${en.name}</h1><p class="rv-muted"><span class="rv-tag">${KIND_LABEL[en.kind]}</span>${LOCAL.has(en.kind) && en.description ? html` · ${en.description}` : ''}</p>
+<header><h1>${en.name}</h1><p class="rv-muted"><span class="rv-tag">${KIND_LABEL[en.kind]}</span>${LOCAL.has(en.kind) && en.description ? html` · ${en.description}` : ''}${viewCount(viewRef('entity', en.id), { open: true })}</p>${raw(OPEN_SCRIPT)}
 <details class="rv-tech"><summary>History, data and corrections</summary><p class="rv-muted"><a href="${epath(en)}/history">History</a> · <a href="${epath(en)}.json">JSON</a> · <a href="${epath(en)}/correct">Suggest a correction</a>${p.editor ? html` · <a href="${epath(en)}/edit">Edit</a>` : ''}</p></details></header>
 ${flash ? notice('ok', flash) : ''}
 ${en.description && !LOCAL.has(en.kind) ? html`<p>${en.description}</p>` : ''}

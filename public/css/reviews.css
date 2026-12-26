@@ -305,3 +305,8 @@ main .ovk-badge--warn { border-color: color-mix(in srgb, var(--warning, #f59e0b)
 .rv-agg-inputs details[open] > summary::before { content: '\25BE'; }
 .rv-agg-inputs summary:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
 @media (pointer: coarse) { .rv-agg-inputs summary { min-height: 44px; } }
+/* Views: muted as the time; the dot once the number is in; after the kind on a score card. */
+main .rv-views { color: var(--rv-muted); }
+.rv-views:not(:empty)::before { content: '·'; }
+.rv-mine-row .rv-views { font-size: .85em; }
+.rv-card-side { flex: none; display: flex; align-items: center; gap: 6px; font-size: 13px; }

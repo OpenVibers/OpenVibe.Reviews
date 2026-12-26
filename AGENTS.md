@@ -129,6 +129,9 @@ endpoints are loopback for `/metrics`.
 - Empty states use the shared kit. "Calm reduces, only Off removes": excluding a source from an aggregate is visible
   and reversible; only a takedown/delete removes data.
 - Hostile text stays text in every page, JSON, JSON-LD, feed, sitemap and Search document.
+- Views are openvibe-shared `ov-views.js` (OpenVibe.Media's store), never a counter here: a public card carries
+  `data-ov-view="reviews:entity:<id>"` or `reviews:review:<id>` (the id Search knows it by) and a count place in its
+  meta line; the entity page opens its ref. A removed review carries neither (`test/views-everywhere.test.js`).
 
 ## Key Pitfalls
 
