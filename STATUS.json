@@ -7,7 +7,7 @@
   "runtime": "node 22, express, postgresql",
   "port": 4830,
   "domain": "openvibe.reviews",
-  "contracts": "openvibe-contracts v0.513.0",
+  "contracts": "openvibe-contracts v0.514.0",
   "sdk": "openvibe-sdk v0.260.0",
   "shared": "openvibe-shared v4.554.0",
   "packages": [
@@ -45,5 +45,5 @@
     "SDK outbox events and Search index documents",
     "per-actor limits (openvibe-sdk/limits)"
   ],
-  "updated": "2026-12-27"
+  "updated": "2026-12-28"
 }
