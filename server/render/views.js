@@ -83,30 +83,10 @@ function epath(entity) { return `/e/${e(entity.slug)}`; }
 // the same item. Only what everyone may see carries one: a removed review never does. A card with data-ov-view counts
 // its impressions; the count place fills itself with the eye and the number, or stays empty when it is not known.
 const viewRef = (kind, id) => `reviews:${kind}:${id}`;
-const viewCount = (ref = null, { open = false } = {}) => raw(` <span class="rv-views" data-ov-view-count${ref ? `="${ssr.escapeHtml(ref)}"` : ''}${open ? ' data-rv-open' : ''}></span>`);
-// The entity page's own open (OpenVibeViews.open: at once, at 5 s and 60 s on screen). The navbar loads ov-views.js
-// because the page has a count place; this waits for it (up to 12 s), opens the item its header names once, and
-// never for a page already left (a boost swap away). Constant text: the ref is read from the page, never written here.
-// open() (openvibe-shared v4.531.0) keeps the page's reading clock until pagehide and returns no way to end it, and a
-// boost swap fires no pagehide: the clock of the page left would go on counting while the next page is shown. So once
-// the clock runs, boost.js is stopped (OVBoost.controller.stop(), at once for a page swapped in, at DOMContentLoaded or
-// load for one opened before boost.js started): the move off the page is a normal load, whose pagehide ends the clock
-// with the time spent on this page. Back or Forward to a page boost had pushed then loads it; a #part step stays put.
-// stop() does not end a move already under way (boost.js checks it only when a move starts; a pending fetch still swaps
-// the page in): a page a move has begun to leave (ov:boost:before) never opens, and if its clock started before that
-// event, a swap that still lands (ov:boost:load with this header gone) reloads the page shown, so pagehide ends the
-// clock; the page swapped in that way opens nothing itself (window.__rvClock), its reload does.
-// (The same as OpenVibe.Meme's meme page.)
-const OPEN_SCRIPT = '<script>(function(){var el=document.querySelector(\'[data-rv-open]\');if(!el)return;el.removeAttribute(\'data-rv-open\');'
-    + 'var s=String(el.getAttribute(\'data-ov-view-count\')||\'\').split(\':\'),n=0,at=null,held=false,left=false;if(s.length<3||window.__rvClock)return;'
-    + 'document.addEventListener(\'ov:boost:before\',function(){left=true;},{once:true});'
-    + 'function here(){try{return window.location.pathname+window.location.search;}catch(x){return \'\';}}'
-    + 'function hold(){var b=window.OVBoost&&window.OVBoost.controller;if(held||!b||typeof b.stop!==\'function\')return;held=true;b.stop();'
-    + 'window.addEventListener(\'popstate\',function(){if(here()!==at)window.location.reload();});}'
-    + '(function go(){if(left||!el.isConnected)return;var v=window.OpenVibeViews;if(v&&typeof v.open===\'function\'){try{v.open({service:s[0],kind:s[1],id:s.slice(2).join(\':\')});}catch(x){}'
-    + 'window.__rvClock=true;document.addEventListener(\'ov:boost:load\',function(){if(!el.isConnected)window.location.reload();});'
-    + 'at=here();hold();if(!held){document.addEventListener(\'DOMContentLoaded\',hold);window.addEventListener(\'load\',hold);}return;}'
-    + 'if(++n<80)setTimeout(go,150);})();})();</script>';
+const viewCount = (ref = null) => raw(` <span class="rv-views" data-ov-view-count${ref ? `="${ssr.escapeHtml(ref)}"` : ''}></span>`);
+// The entity page says it is open with data-ov-view-open on its own <article> (openvibe-shared 4.532.0): ov-views.js opens
+// it once, also when Boost swaps the page in without a load, and stops its reading clock when the article leaves the page.
+// No script of this site's own calls OpenVibeViews.open, and Boost keeps running.
 /** Only http(s) URLs become links; anything else is shown as nothing. */
 function safeUrl(u) { try { const x = new URL(String(u || '')); return x.protocol === 'http:' || x.protocol === 'https:' ? x.toString() : null; } catch { return null; } }
 function notice(kind, text) { return html`<p class="rv-notice rv-${kind}" role="status">${text}</p>`; }
@@ -830,8 +810,8 @@ function entityPage(p, { discussion, actor, flash, members = null, elsewhere = [
     const own = (members && members.stats.count) || (records && (records.complaints || records.housing || records.inspections.length));
     const otherNames = p.aliases.filter((a) => a.type === 'name' && a.value !== en.name);
     return html`${crumbs([{ name: 'Reviews', url: '/' }, { name: en.name }])}
-<article class="rv-entity">
-<header><h1>${en.name}</h1><p class="rv-muted"><span class="rv-tag">${KIND_LABEL[en.kind]}</span>${LOCAL.has(en.kind) && en.description ? html` · ${en.description}` : ''}${viewCount(viewRef('entity', en.id), { open: true })}</p>${raw(OPEN_SCRIPT)}
+<article class="rv-entity" data-ov-view-open="${viewRef('entity', en.id)}">
+<header><h1>${en.name}</h1><p class="rv-muted"><span class="rv-tag">${KIND_LABEL[en.kind]}</span>${LOCAL.has(en.kind) && en.description ? html` · ${en.description}` : ''}${viewCount(viewRef('entity', en.id))}</p>
 <details class="rv-tech"><summary>History, data and corrections</summary><p class="rv-muted"><a href="${epath(en)}/history">History</a> · <a href="${epath(en)}.json">JSON</a> · <a href="${epath(en)}/correct">Suggest a correction</a>${p.editor ? html` · <a href="${epath(en)}/edit">Edit</a>` : ''}</p></details></header>
 ${flash ? notice('ok', flash) : ''}
 ${en.description && !LOCAL.has(en.kind) ? html`<p>${en.description}</p>` : ''}
