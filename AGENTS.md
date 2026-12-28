@@ -131,10 +131,9 @@ endpoints are loopback for `/metrics`.
 - Hostile text stays text in every page, JSON, JSON-LD, feed, sitemap and Search document.
 - Views are openvibe-shared `ov-views.js` (OpenVibe.Media's store), never a counter here: a public card carries
   `data-ov-view="reviews:entity:<id>"` or `reviews:review:<id>` (the id Search knows it by) and a count place in its
-  meta line; the entity page opens its ref. A removed review carries neither (`test/views-everywhere.test.js`).
-  `open()` keeps a reading clock until pagehide, so once it runs the page stops boost.js: leaving is a normal load.
-  `stop()` does not end a move already under way: a page a move has begun to leave never opens, and a swap that still
-  lands after the clock started reloads the page shown.
+  meta line; the entity page's `<article>` carries `data-ov-view-open="reviews:entity:<id>"`, which ov-views.js opens
+  once (also after a Boost move) and stops when the article leaves. Write no script of your own that calls
+  `OpenVibeViews.open`. A removed review carries neither (`test/views-everywhere.test.js`).
 
 ## Key Pitfalls
 
