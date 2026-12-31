@@ -16,7 +16,7 @@ const kit = require('openvibe-shared/kit');
 const { pickBlock, foldBlock } = require('./short');
 const { SITE_SUMMARY } = require('./layout');
 // Per-source counts on an entity page use the same method as the page's aggregate.
-const { computeAggregate } = require('../reviews/aggregate');
+const { computeAggregate, roundsToTop } = require('../reviews/aggregate');
 
 const { html, raw } = ssr;
 const t = (v) => raw(ssr.timeTag(v));
@@ -202,24 +202,34 @@ function reviewsFeatures() {
  * else the rating share), a meter for it, and how many signals it rests on. No aggregate: the card says so.
  */
 function boardCard(x) {
-    const c = x.aggregate && x.aggregate.result ? x.aggregate.result.components : null;
+    const result = x.aggregate && x.aggregate.result ? x.aggregate.result : null;
+    const c = result ? result.components : null;
+    // A rating's own inputs: as the aggregate stored them, else as the board recovered them from the signals.
+    const stored = new Map((result && result.inputs || []).filter((i) => i && typeof i === 'object').map((i) => [i.signal_id, i]));
+    const signals = new Map((x.aggregate_signals || []).map((s) => [s.signal_id || s.id, s]));
+    const inputOf = (id) => { const i = stored.get(id); return i && i.rating_value != null && i.rating_best != null ? i : signals.get(id) || i || null; };
+    // A stored 5 that is not every rating at the top is not shown as a perfect score: beside the figure when the
+    // figure is the rating, and in the basis line when a recommendation share is the figure.
+    const under = c && c.rating && c.rating.on_scale ? justUnder(c.rating, inputOf) : '';
     let big = null;
     let label = '';
     let share = null;
     let basis = '';
+    let figureUnder = '';
     if (c && c.recommendation) {
         big = `${c.recommendation.percent}%`; label = 'recommend'; share = c.recommendation.percent;
         basis = `${n(c.recommendation.positive)} of ${n(c.recommendation.total)} reviews`;
     } else if (c && c.rating && c.rating.on_scale) {
         big = `${c.rating.on_scale.value}`; label = `out of ${c.rating.on_scale.best}`; share = (100 * c.rating.on_scale.value) / c.rating.on_scale.best;
+        figureUnder = under;
         basis = `${n(c.rating.count)} ratings`;
     } else if (c && c.rating) {
         big = `${c.rating.percent}%`; label = 'rating'; share = c.rating.percent;
         basis = `${n(c.rating.count)} ratings`;
     }
     const pct = share == null ? 0 : Math.max(0, Math.min(100, Number(share)));
-    return html`<li><a class="rv-card" href="${epath(x.entity)}" data-ov-view="${viewRef('entity', x.entity.id)}"><span class="rv-card-head"><b>${x.entity.name}</b> <span class="rv-card-side"><span class="rv-tag">${KIND_LABEL[x.entity.kind]}</span>${viewCount()}</span></span>${big ? html`<span class="rv-score"><span class="rv-big">${big}</span> <span class="rv-muted">${label}</span></span>
-<span class="rv-meter" aria-hidden="true"><span style="width:${pct.toFixed(1)}%"></span></span><span class="rv-basis">${basis}${c && c.recommendation && c.rating ? html` · ${c.rating.on_scale ? `${c.rating.on_scale.value} / ${c.rating.on_scale.best}` : `${c.rating.percent}%`} from ${n(c.rating.count)} ratings` : ''}</span>`
+    return html`<li><a class="rv-card" href="${epath(x.entity)}" data-ov-view="${viewRef('entity', x.entity.id)}"><span class="rv-card-head"><b>${x.entity.name}</b> <span class="rv-card-side"><span class="rv-tag">${KIND_LABEL[x.entity.kind]}</span>${viewCount()}</span></span>${big ? html`<span class="rv-score">${figureUnder ? html`<span class="rv-muted">${figureUnder}</span> ` : ''}<span class="rv-big">${big}</span> <span class="rv-muted">${label}</span></span>
+<span class="rv-meter" aria-hidden="true"><span style="width:${pct.toFixed(1)}%"></span></span><span class="rv-basis">${basis}${c && c.recommendation && c.rating ? html` · ${under ? `${under} ` : ''}${c.rating.on_scale ? `${c.rating.on_scale.value} / ${c.rating.on_scale.best}` : `${c.rating.percent}%`} from ${n(c.rating.count)} ratings` : ''}</span>`
         : html`<span class="rv-basis">No score yet: no source has said enough.</span>`}</a></li>`;
 }
 
@@ -377,6 +387,17 @@ function recordLine(x) {
 }
 
 /**
+ * A rating part whose average only rounds to the top of its scale says so: 'just under' when one of its own inputs
+ * is below that input's best, else ''. inputOf(id) gives an input as the aggregate stored it or as it was recovered
+ * from its signal; an input that cannot be read decides nothing.
+ */
+function justUnder(part, inputOf) {
+    if (!roundsToTop(part)) return '';
+    const rated = (part.inputs || []).map((id) => inputOf(id)).filter((i) => i && i.rating_best > 0);
+    return rated.some((i) => i.rating_value < i.rating_best) ? 'just under' : '';
+}
+
+/**
  * An imported score, each part named by the sources of its own inputs and scoped to what was read:
  * "Steam: 93.7% of 159 reviews read recommend". "Read" is said only when every input is a single review or rating; a
  * source's own totals keep its count. A share that rounds to 0% or 100% without being exactly that says its true count.
@@ -413,9 +434,7 @@ function scoreParts(result, sources, { typeOf = () => null, sourceOf = () => nul
         const r = c.rating;
         const read = allOf(r, 'rating') ? ' read' : '';
         // A perfect-looking average that is not every rating at the top says it is just under.
-        const rated = (r.inputs || []).map((id) => inputs.get(id)).filter((i) => i && i.rating_best > 0);
-        const top = r.on_scale ? r.on_scale.value >= r.on_scale.best : r.percent >= 100;
-        const under = top && rated.some((i) => i.rating_value < i.rating_best) ? 'just under' : '';
+        const under = justUnder(r, (id) => inputs.get(id));
         parts.push({ component: 'rating', label: labelOf(r), pre: under, figure: r.on_scale ? `${r.on_scale.value} / ${r.on_scale.best}` : `${r.percent}%`, rest: `average of ${n(r.count)} rating${r.count === 1 ? '' : 's'}${read}` });
     }
     return parts;
@@ -753,8 +772,13 @@ function sourceCard(src, signals) {
     const rows = signals.map((s) => ({ ...s, id: s.signal_id, recommended: s.recommended === true ? 1 : s.recommended === false ? 0 : s.recommended }));
     const result = computeAggregate(rows);
     const c = result && result.components;
+    const byId = new Map(rows.map((r) => [r.id, r]));
     const figures = [];
-    if (c && c.rating) figures.push(html`<p class="rv-source-figure"><span class="rv-big">${c.rating.on_scale ? `${c.rating.on_scale.value} / ${c.rating.on_scale.best}` : `${c.rating.percent}%`}</span> <span class="rv-muted">from ${n(c.rating.count)} rating${c.rating.count === 1 ? '' : 's'}</span></p>`);
+    // The source's own average, rounded to two decimals as stored: a 5 that is not every rating at the top says so.
+    if (c && c.rating) {
+        const under = c.rating.on_scale ? justUnder(c.rating, (id) => byId.get(id)) : '';
+        figures.push(html`<p class="rv-source-figure">${under ? html`<span class="rv-muted">${under}</span> ` : ''}<span class="rv-big">${c.rating.on_scale ? `${c.rating.on_scale.value} / ${c.rating.on_scale.best}` : `${c.rating.percent}%`}</span> <span class="rv-muted">from ${n(c.rating.count)} rating${c.rating.count === 1 ? '' : 's'}</span></p>`);
+    }
     if (c && c.recommendation) figures.push(html`<p class="rv-source-figure"><span class="rv-big">${c.recommendation.percent}%</span> <span class="rv-muted">recommend from ${n(c.recommendation.total)} review${c.recommendation.total === 1 ? '' : 's'}</span></p>`);
     const readAt = signals.map((s) => s.provenance && s.provenance.retrieved_at).filter(Boolean).sort().pop();
     const limits = [];

@@ -23,6 +23,9 @@ const METHOD = 'reviews-aggregate@1';
 
 const round = (x, d) => { const f = 10 ** d; return Math.round(x * f) / f; };
 
+/** A rating part whose stored average rounds to the top of its scale: it may not be every rating at the top. */
+const roundsToTop = (part) => !!part && (part.on_scale ? part.on_scale.value >= part.on_scale.best : part.percent >= 100);
+
 function stable(value) {
     if (value === null || typeof value !== 'object') return JSON.stringify(value === undefined ? null : value);
     if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
@@ -131,4 +134,4 @@ function computeAggregate(signals, { exclusions = { sources: new Map(), signals:
     };
 }
 
-module.exports = { computeAggregate, hashOf, stable, METHOD };
+module.exports = { computeAggregate, hashOf, stable, roundsToTop, METHOD };
