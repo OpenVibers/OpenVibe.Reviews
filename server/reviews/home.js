@@ -49,7 +49,7 @@ function createHome({ db, cacheMs = 0, now = () => Date.now() }) {
                                      SELECT DISTINCT ON (r.entity_id) r.entity_id, r.occurred_on FROM review_records r
                                      WHERE r.kind = 'inspection_violation' AND ${ACTIVE_RECORD} AND r.occurred_on IS NOT NULL
                                      ORDER BY r.entity_id, r.occurred_on DESC)
-                                 SELECT e.slug, e.name, l.occurred_on,
+                                 SELECT e.id, e.slug, e.name, l.occurred_on,
                                         (SELECT COUNT(*) FROM review_records r WHERE r.entity_id = l.entity_id AND r.kind = 'inspection_violation' AND ${ACTIVE_RECORD} AND r.occurred_on = l.occurred_on) AS violations,
                                         (SELECT COUNT(*) FROM review_records r WHERE r.entity_id = l.entity_id AND r.kind = 'inspection_violation' AND ${ACTIVE_RECORD} AND r.occurred_on = l.occurred_on
                                             AND r.fields->>'critical_flag' = 'Critical') AS critical,
@@ -59,11 +59,11 @@ function createHome({ db, cacheMs = 0, now = () => Date.now() }) {
                                         (SELECT r.fields->>'cuisine' FROM review_records r WHERE r.entity_id = l.entity_id AND r.kind = 'inspection_violation' AND ${ACTIVE_RECORD} LIMIT 1) AS cuisine
                                  FROM latest l JOIN review_entities e ON e.id = l.entity_id AND e.state = 'active'
                                  ORDER BY l.occurred_on DESC, e.name LIMIT ?`),
-        hazardous: db.prepare(`SELECT e.slug, e.name, (r.fields->>'c')::bigint AS c, (r.fields->>'b')::bigint AS b, (r.fields->>'open')::bigint AS open, r.fields->>'boro' AS boro
+        hazardous: db.prepare(`SELECT e.id, e.slug, e.name, (r.fields->>'c')::bigint AS c, (r.fields->>'b')::bigint AS b, (r.fields->>'open')::bigint AS open, r.fields->>'boro' AS boro
                                FROM review_records r JOIN review_entities e ON e.id = r.entity_id AND e.state = 'active'
                                WHERE r.kind = 'housing_violation_tally' AND ${ACTIVE_RECORD} AND r.fields->>'c' IS NOT NULL
                                ORDER BY (r.fields->>'c')::bigint DESC, e.name LIMIT ?`),
-        complaints: db.prepare(`SELECT e.slug, e.name, (r.fields->>'complaints')::bigint AS complaints
+        complaints: db.prepare(`SELECT e.id, e.slug, e.name, (r.fields->>'complaints')::bigint AS complaints
                                 FROM review_records r JOIN review_entities e ON e.id = r.entity_id AND e.state = 'active'
                                 WHERE r.kind = 'complaint_tally' AND ${ACTIVE_RECORD} AND r.fields->>'complaints' IS NOT NULL
                                 ORDER BY (r.fields->>'complaints')::bigint DESC, e.name LIMIT ?`),

@@ -476,16 +476,16 @@ function home({ entities, total, editor, recent = [], kinds = {}, stats = null, 
     const records = [
         inspections.length ? { id: 'rv-insp', label: 'Inspections', html: html`<section class="sc-sec" aria-labelledby="rv-insp-h"><h2 id="rv-insp-h">Latest restaurant inspections</h2>
 <p class="sc-lede">New York City restaurants by their newest NYC Health inspection, as the inspector recorded it. A letter grade is given only at some inspections.</p>
-<ul class="rv-h-list">${inspections.map((x) => html`<li><a href="/e/${e(x.slug)}"><b>${x.name}</b><span class="rv-muted">${[x.cuisine, BORO(x.boro)].filter(Boolean).join(' · ')}</span>
-<span>Inspected ${t(x.occurred_on)}: ${n(x.violations)} violation${x.violations === 1 ? '' : 's'}${x.critical ? html`, <b class="rv-h-crit">${n(x.critical)} critical</b>` : ''}</span>${x.grade ? html`<span class="rv-muted">Latest grade on record: ${GRADE_TEXT[x.grade] || `Grade ${x.grade}`}</span>` : ''}</a></li>`)}</ul>
+<ul class="rv-h-list">${inspections.map((x) => html`<li><a href="/e/${e(x.slug)}" data-ov-view="${viewRef('entity', x.id)}"><b>${x.name}</b><span class="rv-muted">${[x.cuisine, BORO(x.boro)].filter(Boolean).join(' · ')}</span>
+<span>Inspected ${t(x.occurred_on)}: ${n(x.violations)} violation${x.violations === 1 ? '' : 's'}${x.critical ? html`, <b class="rv-h-crit">${n(x.critical)} critical</b>` : ''}${viewCount()}</span>${x.grade ? html`<span class="rv-muted">Latest grade on record: ${GRADE_TEXT[x.grade] || `Grade ${x.grade}`}</span>` : ''}</a></li>`)}</ul>
 <p><a href="/k/restaurant">Every restaurant (${n(kinds.restaurant || 0)})</a></p></section>` } : null,
         hazardous.length ? { id: 'rv-hpd', label: 'Hazardous buildings', html: html`<section class="sc-sec" aria-labelledby="rv-hpd-h"><h2 id="rv-hpd-h">Buildings with the most hazardous open violations</h2>
 <p class="sc-lede">Buildings by their open class C (immediately hazardous) violations in NYC HPD's records. Open means HPD has not recorded a violation as corrected, so the count can run ahead of a building's condition today.</p>
-<ol class="rv-h-rank">${hazardous.map((x) => html`<li><a href="/e/${e(x.slug)}"><b>${x.name}</b><span class="rv-muted">${BORO(x.boro)}</span><span>${n(x.c)} class C · ${n(x.open)} open in all</span></a></li>`)}</ol>
+<ol class="rv-h-rank">${hazardous.map((x) => html`<li><a href="/e/${e(x.slug)}" data-ov-view="${viewRef('entity', x.id)}"><b>${x.name}</b><span class="rv-muted">${BORO(x.boro)}</span><span>${n(x.c)} class C · ${n(x.open)} open in all${viewCount()}</span></a></li>`)}</ol>
 <p><a href="/k/landlord">Every building (${n(kinds.landlord || 0)})</a></p></section>` } : null,
         complaints.length ? { id: 'rv-cfpb', label: 'CFPB complaints', html: html`<section class="sc-sec" aria-labelledby="rv-cfpb-h"><h2 id="rv-cfpb-h">Companies with the most CFPB complaints</h2>
 <p class="sc-lede">Complaints consumers sent the Consumer Financial Protection Bureau about financial products. They are not findings: the CFPB does not verify them, and a company with more customers gets more.</p>
-<ol class="rv-h-rank">${complaints.map((x) => html`<li><a href="/e/${e(x.slug)}"><b>${x.name}</b><span>${n(x.complaints)} complaints</span></a></li>`)}</ol>
+<ol class="rv-h-rank">${complaints.map((x) => html`<li><a href="/e/${e(x.slug)}" data-ov-view="${viewRef('entity', x.id)}"><b>${x.name}</b><span>${n(x.complaints)} complaints${viewCount()}</span></a></li>`)}</ol>
 <p><a href="/k/organization">Every company (${n(kinds.organization || 0)})</a></p></section>` } : null,
     ].filter(Boolean);
     return html`${raw(reviewsHero(stats ? homeStats(stats, sites) : null))}
