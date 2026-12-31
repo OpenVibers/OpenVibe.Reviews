@@ -423,15 +423,21 @@ function scoreParts(result, sources, { typeOf = () => null, sourceOf = () => nul
 
 /**
  * An older aggregate stored its inputs as bare signal IDs (or without their type and source key): each takes them
- * from its own signal, so a list row says what the game's own page says. An input whose signal is not there is
- * left as it was, and an aggregate that already carries every field is returned unchanged.
+ * from its own signal, so a list row says what the game's own page says. A rating takes its value and scale too,
+ * or an average that only rounds to the top of the scale would read as the top. An input whose signal is not there
+ * (or states no scale) is left as it was, and an aggregate that already carries every field is returned unchanged.
  */
 function withSignalInputs(result, signals) {
     const byId = new Map((signals || []).map((s) => [s.signal_id || s.id, s]));
     const inputs = (result.inputs || []).map((i) => {
         const s = byId.get(typeof i === 'string' ? i : i && i.signal_id);
         const out = typeof i === 'string' ? { signal_id: i } : { ...i };
-        if (s) { if (!out.type) out.type = s.type; if (!out.source_key) out.source_key = s.source_key; }
+        if (s) {
+            if (!out.type) out.type = s.type;
+            if (!out.source_key) out.source_key = s.source_key;
+            if (out.rating_value == null && s.rating_value != null) out.rating_value = s.rating_value;
+            if (out.rating_best == null && s.rating_best != null) out.rating_best = s.rating_best;
+        }
         return out;
     });
     return { ...result, inputs };
