@@ -611,7 +611,9 @@ function aggregateSection(p) {
     // One plain line per score first, worded as on the Games list (its source, and "of N reviews read" only when
     // every input is a single review this site read); the revision, when and the method live in the fold below.
     const sig = (id) => byId.get(id);
-    const parts = scoreParts(r, [...byId.values()].map((s) => ({ key: s.source_key, name: s.provenance && s.provenance.source_name })), {
+    // Older aggregates stored bare IDs: recover the rating and its scale before checking for a rounded maximum.
+    const inputs = r.inputs.map((i) => typeof i === 'string' ? sig(i) || i : i);
+    const parts = scoreParts({ ...r, inputs }, [...byId.values()].map((s) => ({ key: s.source_key, name: s.provenance && s.provenance.source_name })), {
         typeOf: (id) => sig(id) && sig(id).type, sourceOf: (id) => sig(id) && sig(id).source_key,
     });
     const purchase = { recommendation: recPurchase, rating: ratePurchase };
