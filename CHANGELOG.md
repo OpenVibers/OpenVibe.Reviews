@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An older aggregate's bare input IDs now recover each rating's value and scale too, in the Games list and `/e/:slug.json`: an average that only rounds to the top of the scale says "just under 5 / 5" there, as the game's own page already does. `test/legacy-just-under-score-line.test.js` holds it.
 - The Games list recovers an older aggregate's bare input IDs from their signals, as a game's own page and its JSON twin already do: a row that showed a plain "5 / 5 average of 2 ratings" now names each source and says the ratings were read. `test/games-list-legacy-aggregate-signals.test.js` holds it.
 - Library pins brought current (pin, lockfile and `node_modules`): openvibe-contracts v0.96.0 → v0.107.0, openvibe-shared v2.10.1 → v2.11.0, openvibe-sdk v0.26.0 → v0.34.0; openvibe-publishing stays v1.3.0 (already newest). Nothing in the ranges breaks Reviews — the whole suite is green with no test or budget changes. README and STATUS.json name the new versions.
 - openvibe-contracts moves from v0.76.0 to v0.96.0 (pin, lockfile and `node_modules`); nothing in the range breaks Reviews, and the contracts' own service check is green. All eight `reviews.*` ids are now defined by the release, so `server/auth/capabilities.js` drops its local fallback for proposed ids and sends every check through the library's grant rule; `test/capabilities.test.js` pins that every guarded id is defined and that exact, prefix, denied and unknown ids answer as `capabilities.check()` does. README and STATUS.json name v0.96.0.
