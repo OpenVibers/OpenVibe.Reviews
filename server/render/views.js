@@ -204,10 +204,12 @@ function reviewsFeatures() {
 function boardCard(x) {
     const result = x.aggregate && x.aggregate.result ? x.aggregate.result : null;
     const c = result ? result.components : null;
-    // A rating's own inputs: as the aggregate stored them, else as the board recovered them from the signals.
-    const stored = new Map((result && result.inputs || []).filter((i) => i && typeof i === 'object').map((i) => [i.signal_id, i]));
+    // A rating's own inputs: as the aggregate stored them, each missing field recovered from its signal by the same
+    // rule as the Games list and the JSON twin (withSignalInputs).
+    const inputs = new Map((result ? withSignalInputs(result, x.aggregate_signals).inputs : [])
+        .filter((i) => i && i.signal_id).map((i) => [i.signal_id, i]));
     const signals = new Map((x.aggregate_signals || []).map((s) => [s.signal_id || s.id, s]));
-    const inputOf = (id) => { const i = stored.get(id); return i && i.rating_value != null && i.rating_best != null ? i : signals.get(id) || i || null; };
+    const inputOf = (id) => inputs.get(id) || signals.get(id) || null;
     // A stored 5 that is not every rating at the top is not shown as a perfect score: beside the figure when the
     // figure is the rating, and in the basis line when a recommendation share is the figure.
     const under = c && c.rating && c.rating.on_scale ? justUnder(c.rating, inputOf) : '';
@@ -442,15 +444,21 @@ function scoreParts(result, sources, { typeOf = () => null, sourceOf = () => nul
 
 /**
  * An older aggregate stored its inputs as bare signal IDs (or without their type and source key): each takes them
- * from its own signal, so a list row says what the game's own page says. An input whose signal is not there is
- * left as it was, and an aggregate that already carries every field is returned unchanged.
+ * from its own signal, so a list row says what the game's own page says. A rating takes its value and scale too,
+ * or an average that only rounds to the top of the scale would read as the top. An input whose signal is not there
+ * (or states no scale) is left as it was, and an aggregate that already carries every field is returned unchanged.
  */
 function withSignalInputs(result, signals) {
     const byId = new Map((signals || []).map((s) => [s.signal_id || s.id, s]));
     const inputs = (result.inputs || []).map((i) => {
         const s = byId.get(typeof i === 'string' ? i : i && i.signal_id);
         const out = typeof i === 'string' ? { signal_id: i } : { ...i };
-        if (s) { if (!out.type) out.type = s.type; if (!out.source_key) out.source_key = s.source_key; }
+        if (s) {
+            if (!out.type) out.type = s.type;
+            if (!out.source_key) out.source_key = s.source_key;
+            if (out.rating_value == null && s.rating_value != null) out.rating_value = s.rating_value;
+            if (out.rating_best == null && s.rating_best != null) out.rating_best = s.rating_best;
+        }
         return out;
     });
     return { ...result, inputs };
