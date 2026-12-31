@@ -421,17 +421,33 @@ function scoreParts(result, sources, { typeOf = () => null, sourceOf = () => nul
     return parts;
 }
 
+/**
+ * An older aggregate stored its inputs as bare signal IDs (or without their type and source key): each takes them
+ * from its own signal, so a list row says what the game's own page says. An input whose signal is not there is
+ * left as it was, and an aggregate that already carries every field is returned unchanged.
+ */
+function withSignalInputs(result, signals) {
+    const byId = new Map((signals || []).map((s) => [s.signal_id || s.id, s]));
+    const inputs = (result.inputs || []).map((i) => {
+        const s = byId.get(typeof i === 'string' ? i : i && i.signal_id);
+        const out = typeof i === 'string' ? { signal_id: i } : { ...i };
+        if (s) { if (!out.type) out.type = s.type; if (!out.source_key) out.source_key = s.source_key; }
+        return out;
+    });
+    return { ...result, inputs };
+}
+
 /** An imported score as one line of plain text (the Games list, /e/:slug.json); one source for every part is said once. */
-function kindScoreText(result, sources) {
-    const parts = scoreParts(result, sources).map((x) => ({ label: x.label, text: [x.pre, x.figure, x.rest].filter(Boolean).join(' ') }));
+function kindScoreText(result, sources, signals) {
+    const parts = scoreParts(withSignalInputs(result, signals), sources).map((x) => ({ label: x.label, text: [x.pre, x.figure, x.rest].filter(Boolean).join(' ') }));
     const shared = parts.every((x) => x.label === parts[0].label);
     if (shared) return `${parts[0] && parts[0].label ? `${parts[0].label}: ` : ''}${parts.map((x) => x.text).join(' · ')}`;
     return parts.map((x) => (x.label ? `${x.label}: ${x.text}` : x.text)).join(' · ');
 }
 
 /** The list row's line, escaped for the page; /e/:slug.json carries the same words as plain text (kindScoreText). */
-function kindScoreLine(result, sources) {
-    return html`${kindScoreText(result, sources)}`;
+function kindScoreLine(result, sources, signals) {
+    return html`${kindScoreText(result, sources, signals)}`;
 }
 
 /** /k/:kind — everything of one kind, the most reviewed by members first, then by their official records. */
@@ -441,7 +457,7 @@ function kindPage({ kind, page, total, entities }) {
 <article class="rv-article"><h1>${KIND_PLURAL[kind]}</h1>
 <p><a class="rv-button" href="/review?kind=${kind}">Review ${LOCAL.has(kind) ? 'one near you' : `a${/^[aeiou]/i.test(KIND_LABEL[kind]) ? 'n' : ''} ${KIND_LABEL[kind].toLowerCase()}`}</a></p>
 ${entities.length ? html`<ul class="rv-kind-list">${entities.map((x) => html`<li data-ov-view="${viewRef('entity', x.id)}"><a href="${epath(x)}"><b>${x.name}</b></a>${x.description && LOCAL.has(x.kind) ? html` <span class="rv-muted">${x.description}</span>` : ''}
-<br>${x.member_count ? html`${stars(x.member_avg)} <span class="rv-muted">${String(x.member_avg)} from ${n(x.member_count)} review${x.member_count === 1 ? '' : 's'}${viewCount()}</span>` : html`<span class="rv-muted">No member reviews yet${viewCount()}</span>`}${kind === 'game' && x.aggregate_result ? html` · <span class="rv-muted">${kindScoreLine(x.aggregate_result, x.aggregate_sources)}</span>` : ''}${recordLine(x)}</li>`)}</ul>`
+<br>${x.member_count ? html`${stars(x.member_avg)} <span class="rv-muted">${String(x.member_avg)} from ${n(x.member_count)} review${x.member_count === 1 ? '' : 's'}${viewCount()}</span>` : html`<span class="rv-muted">No member reviews yet${viewCount()}</span>`}${kind === 'game' && x.aggregate_result ? html` · <span class="rv-muted">${kindScoreLine(x.aggregate_result, x.aggregate_sources, x.aggregate_signals)}</span>` : ''}${recordLine(x)}</li>`)}</ul>`
         : html`<p class="rv-muted">None yet. The first review adds one.</p>`}
 ${pages > 1 ? html`<nav class="rv-pager" aria-label="Pages">${page > 1 ? html`<a href="/k/${kind}?page=${String(page - 1)}">Newer</a> ` : ''}Page ${String(page)} of ${String(pages)}${page < pages ? html` <a href="/k/${kind}?page=${String(page + 1)}">More</a>` : ''}</nav>` : ''}
 </article>`;

@@ -194,6 +194,7 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
         unresolvedItems: db.prepare("SELECT * FROM review_source_items WHERE resolution IN ('ambiguous','unmatched') AND state = 'active' ORDER BY first_seen_at"),
         itemsOfEntity: db.prepare('SELECT * FROM review_source_items WHERE entity_id = ?'),
         signal: db.prepare('SELECT * FROM review_signals WHERE id = ?'),
+        signalsByIds: db.prepare('SELECT id, type, source_key FROM review_signals WHERE id = ANY(?::text[])'),
         activeSignalOfItem: db.prepare("SELECT * FROM review_signals WHERE source_item_id = ? AND status = 'active'"),
         signalsOfEntity: db.prepare('SELECT * FROM review_signals WHERE entity_id = ? ORDER BY observed_at DESC, id DESC'),
         activeSignalsOfEntity: db.prepare("SELECT * FROM review_signals WHERE entity_id = ? AND status = 'active' ORDER BY observed_at DESC, id DESC"),
@@ -1622,6 +1623,18 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
                     if (!names.has(key)) { const src = await q.source.get(key); names.set(key, src ? src.name : null); }
                     x.aggregate_sources.push({ key, name: names.get(key) });
                 }
+            }
+            // An older aggregate stored its inputs as bare signal IDs (or without their type and source key): the list
+            // recovers them from the signals themselves, as a game's own page does. Only such rows are looked up.
+            const bareOf = (x) => (x.aggregate_result.inputs || [])
+                .map((i) => (typeof i === 'string' ? i : i && (!i.type || !i.source_key) ? i.signal_id : null)).filter(Boolean);
+            const bare = new Set();
+            for (const x of entities) if (x.aggregate_result) for (const id of bareOf(x)) bare.add(id);
+            const found = new Map((bare.size ? await q.signalsByIds.all([...bare]) : []).map((s) => [s.id, s]));
+            for (const x of entities) {
+                if (!x.aggregate_result) continue;
+                x.aggregate_signals = bareOf(x).map((id) => found.get(id)).filter(Boolean)
+                    .map((s) => ({ signal_id: s.id, type: s.type, source_key: s.source_key }));
             }
             return { total: Number((await q.countOfKind.get(kind)).n), entities };
         },

@@ -302,13 +302,7 @@ function createPages({ svc, platform, sync, viewers, config, log = console, limi
     function scoreLine(p) {
         const r = p.aggregate && p.aggregate.result;
         if (!r || !r.components) return null;
-        const sig = new Map([...(p.signals || []), ...(p.inactive_signals || [])].map((s) => [s.signal_id, s]));
-        const inputs = (r.inputs || []).map((i) => {
-            if (typeof i !== 'string') return i;
-            const s = sig.get(i);
-            return s ? { signal_id: i, type: s.type, source_key: s.source_key } : { signal_id: i };
-        });
-        return views.kindScoreText({ ...r, inputs }, p.sources) || null;
+        return views.kindScoreText(r, p.sources, [...(p.signals || []), ...(p.inactive_signals || [])]) || null;
     }
 
     async function discussionFor(e, actor, ip) {
