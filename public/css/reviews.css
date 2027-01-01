@@ -307,6 +307,9 @@ main .ovk-badge--warn { border-color: color-mix(in srgb, var(--warning, #f59e0b)
 @media (pointer: coarse) { .rv-agg-inputs summary { min-height: 44px; } }
 /* Views: muted as the time; the dot once the number is in; after the kind on a score card. */
 main .rv-views { color: var(--rv-muted); }
+/* A count in the existing muted text line has that line's palette, not a second chip.
+   Keep Shared's focus ring and touch sizing; counts outside metadata keep the default pair. */
+main .rv-muted:has(> .rv-views) { --ov-row-paper: var(--rv-bg); --ov-row-ink: var(--rv-muted); --ov-row-line: transparent; }
 .rv-views:not(:empty)::before { content: '·'; }
 .rv-mine-row .rv-views { font-size: .85em; }
 .rv-card-side { flex: none; display: flex; align-items: center; gap: 6px; font-size: 13px; }
