@@ -6,6 +6,7 @@
  * change there. Before it the address answered 404. Only what the site shows everyone is in it.
  */
 const assert = require('assert');
+const { ids } = require('openvibe-contracts');
 const { normaliseItem } = require('openvibe-shared/feed-source');
 const { boot, req, suite, userToken, editorToken, cookieFor, subject } = require('./helpers');
 
@@ -73,6 +74,32 @@ t('published reviews are listed to an anon, newest first, with a picture and a l
         const etag = r.headers.get('etag');
         assert.ok(etag);
         assert.strictEqual((await req(h, 'GET', '/api/v1/feed/public', { headers: { 'if-none-match': etag } })).status, 304);
+    } finally { await h.stop(); }
+});
+
+t('reviews written in the same millisecond keep one stable order between polls, so the ETag holds', async () => {
+    const h = await boot({ env: { BASE_URL: ORIGIN } });
+    try {
+        const ana = cookieFor(userToken({ subject: subject(), username: 'ana' }));
+        assert.strictEqual((await req(h, 'POST', '/review', { cookie: ana, form: { kind: 'employer', name: 'Tie Corp' } })).status, 303);
+        const entity = await h.db.prepare("SELECT id FROM review_entities WHERE slug = 'tie-corp'").get();
+        // Three reviews in the very same millisecond, stored smallest id first. ORDER BY created_at
+        // alone leaves their order to the database; the id tiebreaker must put them id-descending,
+        // the same on every poll, or the feed's order (and its ETag) flaps for anons polling it.
+        const at = 1700000000000;
+        const reviewIds = Array.from({ length: 3 }, () => `mrv_${ids.ulid(at)}`).sort();
+        for (const [i, id] of reviewIds.entries()) {
+            await h.db.prepare(`INSERT INTO review_member_reviews (id, entity_id, author, author_name, rating, title, body, created_at, updated_at)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+                id, entity.id, subject(), `author${i}`, 4, `Same millisecond ${i}`, BODY, at, at);
+        }
+        const first = await req(h, 'GET', '/api/v1/feed/public');
+        assert.strictEqual(first.status, 200, first.text.slice(0, 300));
+        assert.deepStrictEqual(first.json.items.map((i) => i.id), [...reviewIds].reverse(), 'same-millisecond reviews come id-descending, not in storage order');
+        const etag = first.headers.get('etag');
+        assert.ok(etag);
+        const second = await req(h, 'GET', '/api/v1/feed/public', { headers: { 'if-none-match': etag } });
+        assert.strictEqual(second.status, 304, 'an unchanged list answers 304 to an anon polling with its ETag');
     } finally { await h.stop(); }
 });
 

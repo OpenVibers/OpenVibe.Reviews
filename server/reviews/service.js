@@ -126,7 +126,7 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
         removeMemberReview: db.prepare("UPDATE review_member_reviews SET status = 'removed', removed_by = ?, removed_reason = ?, removed_at = ?, updated_at = ? WHERE id = ? AND status = 'published'"),
         recentMemberReviews: db.prepare(`SELECT r.*, e.slug AS entity_slug, e.name AS entity_name, e.kind AS entity_kind, e.description AS entity_place
                                          FROM review_member_reviews r JOIN review_entities e ON e.id = r.entity_id
-                                         WHERE r.status = 'published' AND e.state = 'active' ORDER BY r.created_at DESC LIMIT ?`),
+                                         WHERE r.status = 'published' AND e.state = 'active' ORDER BY r.created_at DESC, r.id DESC LIMIT ?`),
         entitiesOfKind: db.prepare(`SELECT e.*, (SELECT COUNT(*) FROM review_member_reviews m WHERE m.entity_id = e.id AND m.status = 'published') AS member_count,
                                            (SELECT AVG(m.rating)::float8 FROM review_member_reviews m WHERE m.entity_id = e.id AND m.status = 'published') AS member_avg,
                                            (SELECT MAX((r.fields->>'complaints')::bigint) FROM review_records r WHERE r.entity_id = e.id AND r.status = 'active' AND r.kind = 'complaint_tally') AS complaints,
