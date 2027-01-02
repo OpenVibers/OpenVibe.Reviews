@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reviews joins the OpenVibe feed: `GET /api/v1/feed/public` (was 404) lists the newest published member reviews through openvibe-shared/feed-source, each with the site's share card as its picture, a link to the review on its page and its view ref, newest first and paged by `?limit`. A removed review, or one of a deleted entity, is not in it; a list shorter than the limit says it is whole, so Network drops what leaves. Carries over the draft in #500. `test/feed-public.test.js` holds it.
 - An average that only rounds to the top of its scale says so on the home board's card and in a source's own figure, as the score line beside them already does: a 4.99 average no longer reads a plain "5 out of 5" or "5 / 5". The card recovers an older aggregate's rating inputs from their signals; a rating whose inputs cannot be read claims nothing. `test/just-under-five-figures.test.js` holds it.
 - An older aggregate's bare input IDs now recover each rating's value and scale too, in the Games list and `/e/:slug.json`: an average that only rounds to the top of the scale says "just under 5 / 5" there, as the game's own page already does. `test/legacy-just-under-score-line.test.js` holds it.
 - The Games list recovers an older aggregate's bare input IDs from their signals, as a game's own page and its JSON twin already do: a row that showed a plain "5 / 5 average of 2 ratings" now names each source and says the ratings were read. `test/games-list-legacy-aggregate-signals.test.js` holds it.
