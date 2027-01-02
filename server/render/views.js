@@ -391,12 +391,18 @@ function recordLine(x) {
 /**
  * A rating part whose average only rounds to the top of its scale says so: 'just under' when one of its own inputs
  * is below that input's best, else ''. inputOf(id) gives an input as the aggregate stored it or as it was recovered
- * from its signal; an input that cannot be read decides nothing.
+ * from its signal; an input that cannot be read (no finite value, or no positive finite scale) decides nothing.
  */
 function justUnder(part, inputOf) {
     if (!roundsToTop(part)) return '';
-    const rated = (part.inputs || []).map((id) => inputOf(id)).filter((i) => i && i.rating_best > 0);
-    return rated.some((i) => i.rating_value < i.rating_best) ? 'just under' : '';
+    // null, '' and undefined are unknown, not 0: `null < 5` is true in JavaScript and would claim a lower rating.
+    const known = (v) => (v == null || v === '' ? NaN : Number(v));
+    return (part.inputs || []).map((id) => inputOf(id)).some((i) => {
+        if (!i) return false;
+        const value = known(i.rating_value);
+        const best = known(i.rating_best);
+        return Number.isFinite(value) && Number.isFinite(best) && best > 0 && value < best;
+    }) ? 'just under' : '';
 }
 
 /**

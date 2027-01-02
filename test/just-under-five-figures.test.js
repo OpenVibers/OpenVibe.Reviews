@@ -34,6 +34,26 @@ t('a card whose average only rounds to the top says just under; a real maximum s
     assert.ok(top.includes('5 out of 5') && !top.includes('just under'), top);
 });
 
+t('missing-value: a rating whose value cannot be read decides nothing; a known one below the top still does', () => {
+    // A stored input with no value and no signal to recover it from: the two readable ratings are at the top.
+    for (const missing of [null, undefined, '', 'n/a', Number.NaN]) {
+        const text = board(result({ values: [missing, 5, 5] }));
+        assert.ok(text.includes('5 out of 5') && !text.includes('just under'), `${String(missing)}: ${text}`);
+        const beside = board(result({ recommendation: true, values: [missing, 5, 5] }));
+        assert.ok(beside.includes('5 / 5 from 3 ratings') && !beside.includes('just under'), `${String(missing)} beside a share: ${beside}`);
+    }
+    // A recovered signal that states no value, or a scale that is not a positive finite number, decides nothing either.
+    const signals = ids.map((id) => input(id, 5));
+    for (const odd of [{ rating_value: null }, { rating_best: 0 }, { rating_best: -5 }, { rating_best: Infinity }]) {
+        const text = board(result({ bare: true }), { aggregate_signals: signals.map((s, i) => (i === 0 ? { ...s, rating_value: 4.99, ...odd } : s)) });
+        assert.ok(text.includes('5 out of 5') && !text.includes('just under'), `${JSON.stringify(odd)}: ${text}`);
+    }
+    // Beside an unreadable one, a known 4.99 still says so; every known rating at 5 stays plain.
+    assert.ok(board(result({ values: [null, 4.99, 5] })).includes('just under 5 out of 5'));
+    assert.ok(board(result({ values: ['4.99', 5, 5] })).includes('just under 5 out of 5'), 'a numeric string is a known value');
+    assert.ok(!board(result({ values: [5, 5, 5] })).includes('just under'));
+});
+
 t('the rating beside a recommendation share says it too', () => {
     const text = board(result({ recommendation: true }));
     assert.ok(text.includes('just under 5 / 5 from 3 ratings'), text);
