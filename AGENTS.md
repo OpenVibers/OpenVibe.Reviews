@@ -103,7 +103,9 @@ metrics, sign-in, public reads (per-address only) or signed `/internal/events`.
 
 Pages: `/`, `/about`, `/search`, `/e/:slug` (+ `.json`, `/history`, `/summary/:n`), `GET|POST /e/:slug/correct`,
 `POST /e/:slug/discuss`, the editor desk (`/editor/...`, `/e/:slug/edit`), and discovery
-(`/robots.txt`, `/sitemap.xml`, `/sitemaps/*.xml`, `/feed.atom`, `/feed.json`, `/llms.txt`).
+(`/robots.txt`, `/sitemap.xml`, `/sitemaps/*.xml`, `/feed.atom`, `/feed.json`, `/llms.txt`), and the OpenVibe
+feed's list `GET /api/v1/feed/public` ([server/http/feed-public.js](server/http/feed-public.js): published member
+reviews only, through openvibe-shared/feed-source).
 API `/api/v1`: `POST /resolve`, `GET /entities`, `/entities/:ref`, `/history`, `/aggregate`,
 `/summary/revisions/:n`, `GET /items`, `/items/:id`, `POST /items/:id/resolution`, entity/alias/link/trust writes,
 `POST /signals/import`, `POST /sources/sync`, summary proposals/revisions/review/publish/unpublish, correction

@@ -6,6 +6,7 @@
  *   /api/v1 (people and service principals)     server/http/api.js
  *   POST /internal/events (signed webhook)      server/http/events.js
  *   Discovery: robots, sitemaps, feeds, llms    server/http/machine.js
+ *   GET /api/v1/feed/public (the one feed)      server/http/feed-public.js
  *   /auth/* (Network SSO)                       server/auth/session.js
  *   GET /api/health, /api/ready, /release.json, /metrics (loopback only)
  */
@@ -23,6 +24,8 @@ const { createHome } = require('./reviews/home');
 const { createMachine } = require('./http/machine');
 const { createEvents } = require('./http/events');
 const { createActorLimits } = require('./http/actor-limits');
+const { createFeedSource, FEED_PATH } = require('openvibe-shared/feed-source');
+const { createFeedList } = require('./http/feed-public');
 const { forService } = require('openvibe-sdk/analytics');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -179,6 +182,9 @@ function createApp({ config, telemetry = null, svc, viewers, platform, sources, 
     app.get('/api/ready', ready.handler);
 
     app.use('/api/', limiter(60000, 300));
+    // The site's newest public things for the one OpenVibe feed (openvibe-shared/feed-source, http/feed-public.js):
+    // a public read, so only the per-address limit above; before the API router, which answers 404 for what it lacks.
+    app.get(FEED_PATH, createFeedSource({ site: 'reviews', siteName: 'Reviews', origin: config.baseUrl, list: createFeedList({ svc, origin: config.baseUrl }), log }));
     app.use('/api/v1/entities/:ref/corrections', limiter(60 * 60000, 20));
     // Per-actor limits (http/actor-limits.js) on /api/v1 and the forms, counted once each router resolved
     // req.actor; the per-address limits here stay. limitsNow: the limiter's clock (tests).

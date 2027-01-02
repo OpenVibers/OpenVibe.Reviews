@@ -201,6 +201,7 @@ and runs the 14-day retention; `server/app.js` mounts its middleware; the table 
 | `GET|POST /e/:slug/correct`, `POST /e/:slug/discuss` | correction (signed in), comment via Community |
 | `/editor`, `/editor/entities/new`, `/e/:slug/edit`, `/editor/items/:id`, … | editor desk (editors only) |
 | `/robots.txt`, `/sitemap.xml`, `/sitemaps/*.xml`, `/feed.atom`, `/feed.json`, `/llms.txt` | discovery |
+| `GET /api/v1/feed/public?limit=1..100` | the newest published member reviews for the OpenVibe feed (openvibe-shared/feed-source, `feed.item@1`): a picture and a link to each, newest first; public, CORS `*`, ETag |
 | `POST /internal/events` | OpenVibe.Events deliveries (`sources.item.*`), HMAC-signed; not proxied publicly |
 | `/auth/*` | Network SSO (client `reviews`) |
 
