@@ -21,7 +21,7 @@ const { createPublication: createPublicationGlue } = require('openvibe-publishin
 const { normalize: norm } = require('openvibe-publishing/ingest');
 const { ulid } = require('openvibe-contracts').ids;
 const extract = require('./extract');
-const { computeAggregate, hashOf } = require('./aggregate');
+const { computeAggregate, hashOf, roundsToTop } = require('./aggregate');
 const { createAccess } = require('./access');
 const { ENTITY_KINDS, ALIAS_TYPES, LINK_TYPES, TRUST_KEYS } = require('../db');
 
@@ -344,6 +344,20 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
         const revision = last ? last.revision + 1 : 1;
         await q.insertAggregate.run(canon, revision, now(), String(trigger).slice(0, 60), hash, result ? JSON.stringify(result) : null);
         return await q.lastAggregate.get(canon);
+    }
+
+    /**
+     * An older aggregate stored its rating inputs without their value and scale (or as bare signal IDs). A rating
+     * that only rounds to the top of its scale would then read as the top on the board, so the card recovers those
+     * inputs from the signals themselves, as the entity page does. Only such a rating is looked up.
+     */
+    async function ratingInputsOf(result) {
+        const part = result && result.components ? result.components.rating : null;
+        if (!part || !part.on_scale || !roundsToTop(part)) return [];
+        const stored = new Map((result.inputs || []).filter((i) => i && typeof i === 'object').map((i) => [i.signal_id, i]));
+        const missing = (part.inputs || []).filter((id) => { const i = stored.get(id); return !(i && i.rating_value != null && i.rating_best != null); });
+        const rows = await Promise.all(missing.map((id) => q.signal.get(id)));
+        return rows.filter(Boolean).map((s) => ({ signal_id: s.id, type: s.type, source_key: s.source_key, rating_value: s.rating_value, rating_best: s.rating_best }));
     }
 
     function aggregateView(row) {
@@ -2105,12 +2119,16 @@ function createReviewsService({ db, stores, outbox, config, now = () => Date.now
             // From the few entities that have data to the entities, not the other way round: the EXISTS form ran its
             // subquery once per active entity (6,921 on 2026-11-02, 178 ms of the home); this one reads the active
             // signals (an entity's own, or one merged into it) and published summaries first (2.5 ms, the same rows).
-            return (await Promise.all((await db.prepare(`WITH has AS (
+            const rows = await db.prepare(`WITH has AS (
                     SELECT s.entity_id AS id FROM review_signals s WHERE s.status = 'active'
                     UNION SELECT m.merged_into FROM review_signals s JOIN review_entities m ON m.id = s.entity_id WHERE s.status = 'active' AND m.merged_into IS NOT NULL
                     UNION SELECT u.entity_id FROM review_summaries u WHERE u.state = 'published')
                 SELECT e.* FROM review_entities e JOIN has h ON h.id = e.id WHERE e.state = 'active'
-                ORDER BY e.updated_at DESC LIMIT ?`).all(limit)).map(async (e) => ({ entity: e, aggregate: aggregateView(await q.lastAggregate.get(e.id)) }))));
+                ORDER BY e.updated_at DESC LIMIT ?`).all(limit);
+            return await Promise.all(rows.map(async (e) => {
+                const aggregate = aggregateView(await q.lastAggregate.get(e.id));
+                return { entity: e, aggregate, aggregate_signals: await ratingInputsOf(aggregate && aggregate.result) };
+            }));
         },
 
         // Corrections (reviews.correction.submit) --------------------------------------------
